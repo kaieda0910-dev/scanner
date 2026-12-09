@@ -300,7 +300,7 @@
     if (!/^https?:\/\/[^\s]+$/i.test(t) || t.length > 2048) return null;
     var u; try { u = new URL(t); } catch (e) { return null; }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    var host = u.hostname.toLowerCase();
+    var host = u.hostname.toLowerCase().replace(/\.$/, ''); // 末尾の「.」で本当の行き先を隠す手口を防ぐ
     if (!host) return null;
     var warn = [];
     if (u.username || u.password) warn.push('URLに「@」が入っています。見た目と違う行き先へ誘う手口のことがあります');

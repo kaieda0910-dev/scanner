@@ -545,7 +545,7 @@ function startCamera(){
     state.camOn = true; saveState();
     camMsg('', false); idleMessage();
     setupCamTools();
-    requestWake();
+    setPaused(paused); // 一時停止中に開き直したら新しいカメラも休ませる。休止の時計もここから
     var id = ++loopId; scheduleTick(id);
   }).catch(function(err){
     if (token !== startToken) return;
@@ -631,7 +631,7 @@ $('cam').addEventListener('click', function(e){ if (!$('camTools').contains(e.ta
 $('toolMenu').addEventListener('click', function(){ if (!$('toolMenu').classList.contains('hidden')) showTools(true); }, true); // ズームなどを続けて押す間は閉じない
 function setPaused(p){ paused = p;
   if (track){ try{ track.enabled = !p; }catch(e){} } // 止めている間はカメラも休ませる（緑のランプも消える）
-  if (p) releaseWake(); else if (stream) requestWake();
+  if (p) releaseWake(); else if (stream){ requestWake(); if (camLive) watchFrames(loopId); }
   lastActive = Date.now(); $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
 var needReload = false;
 $('btnStart').onclick = function(e){ e.stopPropagation(); if (needReload){ location.reload(); return; } unlockAudio(); startCamera(); };
@@ -659,6 +659,7 @@ function tick(id){
   var vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh){ setTimeout(function(){ scheduleTick(id); }, 100); return; }
   // ガイド枠の範囲だけを切り出して読む（速く、枠外のコードを拾わない）
   var el = video.getBoundingClientRect(), g = $('guide').getBoundingClientRect();
+  if (g.width < 80 || g.height < 60) g = el; // 横向きなどで枠がつぶれたときは、見えている映像全体を読む
   var scale = Math.max(el.width/vw, el.height/vh); // object-fit: cover
   var ox = (vw*scale - el.width)/2, oy = (vh*scale - el.height)/2;
   var sx = Math.max(0, (g.left - el.left + ox)/scale), sy = Math.max(0, (g.top - el.top + oy)/scale);
@@ -698,16 +699,16 @@ function sleepCamera(){
   clearTimeout(sleepTimer); sleepTimer = setTimeout(function(){ if (document.visibilityState === 'hidden') stopCamera(true); }, KEEP_MS);
   if (track) { try{ track.enabled = false; }catch(e){} } // 緑のランプも消える
 }
+function watchFrames(id){ var since = Date.now(); setTimeout(function(){ if (id === loopId && stream && !paused && lastFrameAt < since && document.visibilityState === 'visible') startCamera(); }, 3500); }
 function wakeCamera(){
   if (!camLive || !stream || !track || track.readyState !== 'live' || Date.now() - hiddenAt > KEEP_MS) return false;
   try{ track.enabled = !paused; }catch(e){ return false; }
   lastActive = Date.now();
   var since = Date.now(), id = ++loopId;
   video.play().catch(function(){});
-  scheduleTick(id); requestWake();
-  if (torchOn) applyCam({ torch:true }).catch(function(){ torchOn = false; $('btnTorch').classList.remove('on'); }); // iPhoneは離れるとライトが消える
-  // 映像が戻ってこないときだけ、開き直す
-  setTimeout(function(){ if (id === loopId && stream && !paused && lastFrameAt < since && document.visibilityState === 'visible') startCamera(); }, 3500);
+  scheduleTick(id); if (!paused) requestWake();
+  if (torchOn && !paused) applyCam({ torch:true }).catch(function(){ torchOn = false; $('btnTorch').classList.remove('on'); }); // iPhoneは離れるとライトが消える
+  watchFrames(id); // 映像が戻ってこないときだけ、開き直す
   return true;
 }
 document.addEventListener('visibilitychange', function(){
@@ -810,15 +811,17 @@ $('btnClearHist').onclick = function(){
 };
 
 /* ---------- 設定シート ---------- */
-function openSheet(id){ if (sheetOpen()) closeSheets(); var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); $(id).classList.add('open'); scanGen++; showTools(false); }
+var refocusManual = false;
+function openSheet(id){ if (document.activeElement === $('manualInput')) refocusManual = true; var el = $(id); clearTimeout(el._lt); el.classList.remove('leaving'); if (sheetOpen() && !el.classList.contains('open')) closeSheets(); var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); $(id).classList.add('open'); scanGen++; showTools(false); }
 function closeSheets(){
   if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown && listLossOk()){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'+dupNote()); renderPanel(); idleMessage(); }
   Array.prototype.forEach.call(document.querySelectorAll('.sheet.open'), function(s){
     s.classList.remove('open'); s.classList.add('leaving'); // 閉じる動き（操作はもう受け付けない）
-    setTimeout(function(){ s.classList.remove('leaving'); }, 260);
+    clearTimeout(s._lt); s._lt = setTimeout(function(){ s.classList.remove('leaving'); }, 260);
   });
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 400;
-  if (state.showManual && !holding) $('manualInput').focus(); // 外付けリーダーの入力を続けられるように
+  if (refocusManual && state.showManual && !holding) $('manualInput').focus(); // 入力中だったときだけ戻す（キーボードが勝手に出ないように）
+  refocusManual = false;
 }
 Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(b){ b.onclick = closeSheets; });
 Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.addEventListener('click', function(e){ if (e.target===s) closeSheets(); }); });
@@ -851,7 +854,7 @@ function readSettings(){
   $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
   settings = C.sanitizeSettings(settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000;
   saveSettings(); updateTest(); renderRuleBadge(); updateMute();
-  if (settings.wake && stream) requestWake(); if (!settings.wake) releaseWake();
+  if (settings.wake && stream && !paused) requestWake(); if (!settings.wake) releaseWake();
 }
 function updateTest(){
   var v = $('sTest').value;

@@ -32,4 +32,5 @@ ok(ph.site === 'evil.example' && ph.warn.some(w => /本当の行き先/.test(w))
 ok(C.linkInfo('https://www.example.co.jp/').site === 'example.co.jp' && !C.linkInfo('https://www.example.co.jp/').warn.length, 'リンク: www付きの普通の行き先は注意なし');
 ok(C.linkInfo('http://192.168.1.10/admin').warn.some(w => /社内/.test(w)) && C.linkInfo('http://printer/').warn.some(w => /社内/.test(w)), 'リンク: 社内・機器のアドレスは注意');
 ok(C.clean('AB\u202eC\u200bD\ufeff') === 'ABCD', '見えない文字・向きを変える文字は消す');
+ok(C.linkInfo('https://nifco-co-jp.evil.ru./login').site === 'evil.ru', 'リンク: 末尾の点でも本当の行き先を出す');
 console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);
