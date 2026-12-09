@@ -1,6 +1,8 @@
 # scanner
 
-iPhoneのSafariで使う、QRコードとバーコード（JANなど）の照合アプリです。
+iPhoneのSafariで使う、QRコードとバーコード（JANなど）の照合アプリです。今の版は **V2** です（GitHubのタグ v2）。
+
+Safariで開いて、共有ボタン→「ホーム画面に追加」で、アプリのように使えます。一度開いたあとは、電波がなくても使えます。
 
 公開ページ: https://kaieda0910-dev.github.io/scanner/
 

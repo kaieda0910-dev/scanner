@@ -1,6 +1,7 @@
 (function(){
 'use strict';
 var APP_VERSION = '__VERSION__';
+var APP_LABEL = 'V2'; // 利用者に見せる版の名前
 var WASM_B64 = '__WASM_B64__';
 var C = window.ScanCore;
 var $ = function(id){ return document.getElementById(id); };
@@ -689,7 +690,7 @@ function fillSettings(){
   $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
   $('fmts').innerHTML = FORMATS.map(function(f){ return '<label><input type="checkbox" value="'+f[0]+'"'+(settings.formats.indexOf(f[0])>=0?' checked':'')+'>'+f[1]+'</label>'; }).join('');
   var off = !('serviceWorker' in navigator) ? 'このブラウザは非対応' : navigator.serviceWorker.controller ? '有効（電波がなくても開けます）' : '準備中、または sw.js がありません';
-  $('aboutText').textContent = 'バージョン '+APP_VERSION+'　オフライン: '+off+'　データはこの端末の中だけに保存され、外には送りません。';
+  $('aboutText').textContent = 'バージョン '+APP_LABEL+'（'+APP_VERSION+'）　オフライン: '+off+'　データはこの端末の中だけに保存され、外には送りません。';
   updateTest();
 }
 function readSettings(){
