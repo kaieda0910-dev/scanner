@@ -1,0 +1,743 @@
+(function(){
+'use strict';
+var APP_VERSION = '__VERSION__';
+var WASM_B64 = '__WASM_B64__';
+var C = window.ScanCore;
+var $ = function(id){ return document.getElementById(id); };
+
+/* ---------- 保存 ---------- */
+var LS = { settings:'cs_settings_v2', state:'cs_state_v2', hist:'cs_history_v2' };
+function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function isQuota(e){ return e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014); }
+function save(k, v){
+  try{ localStorage.setItem(k, JSON.stringify(v)); return true; }
+  catch(e){
+    // 容量いっぱいなら古い履歴を半分消して、もう一度
+    if (isQuota(e) && history.length > 50){
+      history.length = Math.floor(history.length / 2);
+      try{ localStorage.setItem(LS.hist, JSON.stringify(history)); }catch(e2){}
+      toast('保存容量がいっぱいなので、古い履歴を消しました');
+      try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e3){}
+    }
+    toast('保存できませんでした');
+    return false;
+  }
+}
+
+var FORMATS = [
+  ['QRCode','QRコード'],['MicroQRCode','マイクロQR'],['EAN13','JAN/EAN-13'],['EAN8','JAN/EAN-8'],
+  ['UPCA','UPC-A'],['UPCE','UPC-E'],['Code128','Code128'],['Code39Std','Code39'],
+  ['ITF','ITF-14（集合包装）'],['Codabar','NW-7（Codabar）'],['DataMatrix','データマトリックス'],['PDF417','PDF417'],
+  ['Code93','Code93'],['DataBar','GS1 DataBar'],['Aztec','Aztec']
+];
+var DEFAULT_SETTINGS = {
+  rules: C.withDefaults({}),
+  holdNG: true, nextDelay: 1.0, gap: 0.8, pairTimeout: 30, sound: true, vibrate: true, wake: true,
+  formats: ['QRCode','MicroQRCode','EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','ITF','Codabar','DataMatrix']
+};
+var history = load(LS.hist, []);
+if (!Array.isArray(history)) history = [];
+history = history.filter(function(h){ return h && typeof h.value === 'string' && typeof h.t === 'number'; });
+var settings = C.sanitizeSettings(load(LS.settings, {}), DEFAULT_SETTINGS);
+var stLoaded = load(LS.state, {}) || {};
+var state = {
+  mode: ['pair','master','list','read'].indexOf(stLoaded.mode) >= 0 ? stLoaded.mode : 'pair',
+  master: typeof stLoaded.master === 'string' ? stLoaded.master : null,
+  list: C.sanitizeList(stLoaded.list),
+  checked: (stLoaded.checked && typeof stLoaded.checked === 'object') ? stLoaded.checked : {},
+  camOn: !!stLoaded.camOn, deviceId: typeof stLoaded.deviceId === 'string' ? stLoaded.deviceId : null,
+  autoPicked: !!stLoaded.autoPicked, zoom: +stLoaded.zoom || 1, torch: !!stLoaded.torch,
+  showManual: !!stLoaded.showManual, listCodeCol: +stLoaded.listCodeCol || 1, listSkipHeader: !!stLoaded.listSkipHeader
+};
+function saveState(){ save(LS.state, state); }
+function saveSettings(){ save(LS.settings, settings); }
+
+/* 一時状態（保存しない） */
+var pairA = null;          // {value, format, at, cleared}
+var nextIsMaster = false;
+var listAddMode = false;
+var holding = false;       // NGで停止中
+var busyUntil = 0;         // 結果表示中は判定しない
+var scanGen = 0;           // モード変更などで増やし、古い読み取り結果を捨てる
+var tracker = new C.Tracker(settings.gap*1000);
+
+/* ---------- 画面: 結果 ---------- */
+var MARK = { ok:'○ ', ng:'× ', warn:'! ' };
+function setResult(kind, head, sub, hold){
+  var r = $('result');
+  r.className = kind + (hold ? ' hold' : '');
+  $('resHead').textContent = (MARK[kind]||'') + head;
+  $('resSub').textContent = sub || '';
+}
+var flashTimer = null;
+function flash(kind, text, ms){
+  var f = $('flash'), e = $('edge');
+  f.className = 'show ' + kind; f.textContent = text;
+  e.className = (kind==='ok'||kind==='ng'||kind==='warn') ? kind : '';
+  clearTimeout(flashTimer);
+  if (ms !== 0) flashTimer = setTimeout(function(){ f.className=''; e.className=''; }, ms || 700);
+}
+function clearFlash(){ clearTimeout(flashTimer); $('flash').className=''; $('edge').className=''; }
+var toastTimer=null;
+function toast(msg){ var t=$('toast'); t.textContent=msg; t.className='show'; clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.className='';},2400); }
+var hintTimer=null, hintAt=0;
+function hint(msg){
+  var now = Date.now(); if ($('hint').textContent === msg && now - hintAt < 1500) return;
+  hintAt = now; $('hint').textContent = msg; $('hint').className = 'show';
+  clearTimeout(hintTimer); hintTimer = setTimeout(function(){ $('hint').className=''; }, 2000);
+}
+function ruleText(){
+  var r = settings.rules, d = C.DEFAULT_RULES, p = [];
+  if (r.compare==='contains') p.push('含めば一致'); if (r.compare==='prefix') p.push('先頭が合えば一致');
+  if (r.extract==='split') p.push('「'+r.splitChar+'」で分けた'+r.splitIndex+'番目だけ');
+  if (r.extract==='range') p.push(r.rangeStart+'文字目から'+(r.rangeLength?r.rangeLength+'文字':'最後まで'));
+  if (r.ignoreZeros) p.push('先頭の0は無視');
+  if (r.ignoreSpaces!==d.ignoreSpaces) p.push('空白・ハイフンも比べる');
+  if (r.ignoreCase!==d.ignoreCase) p.push('大文字小文字を区別');
+  return p.length ? '比べ方: ' + p.join('・') : '';
+}
+function renderRuleBadge(){ $('ruleBadge').textContent = state.mode==='read' ? '' : ruleText(); }
+
+/* ---------- 音・振動 ---------- */
+var actx = null;
+function unlockAudio(){
+  try{
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (!actx){ var AC = window.AudioContext || window.webkitAudioContext; if (AC){ actx = new AC(); actx.onstatechange = updateMute; } }
+    if (actx && actx.state !== 'running') actx.resume().then(updateMute, updateMute);
+    // 無音を鳴らしてiPhoneの音声を有効にする
+    if (actx){ var b = actx.createBuffer(1,1,22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); }
+  }catch(e){}
+  updateMute();
+}
+function updateMute(){ $('muteTag').className = (settings.sound && (!actx || actx.state !== 'running')) ? 'show' : ''; }
+function tone(freq, start, dur, type){
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  var t = actx.currentTime + start;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t+0.01);
+  g.gain.setValueAtTime(0.6, t+dur-0.03); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+dur+0.02);
+}
+function feedback(kind){
+  if (settings.sound && actx){
+    try{
+      if (actx.state !== 'running') actx.resume();
+      if (kind==='OK'){ tone(1320,0,0.09); tone(1760,0.11,0.14); }
+      else if (kind==='NG'){ tone(240,0,0.25,'square'); tone(190,0.3,0.25,'square'); tone(240,0.6,0.35,'square'); }
+      else if (kind==='WARN'){ tone(660,0,0.12,'triangle'); tone(660,0.17,0.12,'triangle'); }
+      else { tone(1000,0,0.06); }
+    }catch(e){}
+  }
+  if (settings.vibrate){
+    var pat = kind==='NG' ? [250,100,250,100,400] : kind==='WARN' ? [80,60,80] : [50];
+    if (navigator.vibrate) { try{ navigator.vibrate(pat); }catch(e){} }
+    else { // iPhone（iOS 18以降）の軽い振動。対応していない機種では何も起きない
+      try{ var n = kind==='NG' ? 3 : kind==='WARN' ? 2 : 1;
+        for (var i=0;i<n;i++) setTimeout(function(){ $('haptic').click(); }, i*150); }catch(e){}
+    }
+  }
+}
+
+/* ---------- 履歴 ---------- */
+var HIST_MAX = 3000;
+function cut(v){ v = String(v==null?'':v); return v.length > 512 ? v.slice(0,512) : v; }
+function addHist(rec){
+  rec.t = Date.now(); rec.mode = state.mode; rec.value = cut(rec.value); if (rec.ref) rec.ref = cut(rec.ref);
+  history.unshift(rec);
+  if (history.length > HIST_MAX) history.length = HIST_MAX;
+  save(LS.hist, history);
+  renderHist();
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function renderHist(){
+  var box = $('hist');
+  var items = history.slice(0, 60);
+  var near = history.length >= HIST_MAX*0.8;
+  $('histHead').classList.toggle('warnfull', near);
+  $('histTitle').textContent = '履歴 ' + history.length + '件' + (near ? '（多いのでCSVで残して消してください）' : '');
+  if (!items.length){ box.innerHTML = '<div class="empty-h">まだ読み取りはありません</div>'; return; }
+  box.innerHTML = items.map(function(h){
+    var d = new Date(h.t), tm = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+    var extra = h.ref ? ' <span class="tm">⇔ '+esc(shortv(h.ref))+'</span>' : (h.note ? ' <span class="tm">'+esc(h.note)+'</span>' : '');
+    return '<div class="h"><span class="b '+esc(h.result)+'">'+esc(C.RESULT_LABEL[h.result]||h.result)+'</span><span class="v">'+esc(shortv(h.value))+extra+'</span><span class="tm">'+tm+'</span></div>';
+  }).join('');
+}
+
+/* ---------- モード別パネル ---------- */
+function shortv(v){ v = String(v||''); return v.length > 60 ? v.slice(0,60)+'…' : v; }
+function startOfToday(){ var s = new Date(); s.setHours(0,0,0,0); return s.getTime(); }
+function todayCounts(mode){
+  var st = startOfToday(), c = {OK:0,NG:0,DUP:0,all:0};
+  for (var i=0;i<history.length;i++){ var h=history[i]; if (h.t < st) break; if (h.mode!==mode) continue;
+    c.all++; if (c[h.result] !== undefined) c[h.result]++; }
+  return c;
+}
+function fmtLabel(f){ if (!f) return ''; for (var i=0;i<FORMATS.length;i++) if (FORMATS[i][0]===f) return FORMATS[i][1]; return f; }
+function renderPanel(){
+  var p = $('panel'), m = state.mode, html = '';
+  if (m === 'pair'){
+    var c = todayCounts('pair');
+    html = '<div class="slots">'+
+      '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span>1つ目</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'読み取ってください')+'</div></div>'+
+      '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">1つ目を取消</button>':'')+'</div><div class="val empty">'+(pairA?'読み取ってください':'1つ目のあと')+'</div></div></div>'+
+      '<div class="counts" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日のNG</span></div></div>';
+  } else if (m === 'master'){
+    var c2 = todayCounts('master');
+    html = '<div class="slots"><div class="slot wide '+(nextIsMaster||!state.master?'next':'')+'"><div class="lab"><span>マスター（基準）</span><span style="display:flex;gap:6px"><button class="sbtn" id="btnMasterScan">'+(nextIsMaster?'変更をやめる':'読み取りで変更')+'</button><button class="sbtn" id="btnMasterType">入力</button></span></div>'+
+      '<div class="val '+(state.master&&!nextIsMaster?'':'empty')+'">'+(nextIsMaster?'次に読み取ったコードがマスターになります':state.master?esc(shortv(state.master)):'最初に読み取ったコードがマスターになります')+'</div></div></div>'+
+      '<div class="counts" style="margin-top:6px"><div class="c-ok"><b>'+c2.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c2.NG+'</b><span>今日のNG</span></div></div>';
+  } else if (m === 'list'){
+    var total = state.list.length, done = Object.keys(state.checked).length;
+    if (listAddMode) html = '<div class="slot wide next"><div class="lab"><span>スキャンで追加中（'+total+'件）</span><button class="sbtn" id="btnAddEnd">追加を終わる</button></div><div class="val empty">読み取ったコードをリストに足していきます</div></div>';
+    else if (!total) html = '<div class="slot wide"><div class="lab">リスト照合</div><div class="val empty">リストが空です。右上の「リスト」から品番などを貼り付けてください。</div></div>';
+    else html = '<div class="counts"><div class="c-ok"><b>'+done+' / '+total+'</b><span>チェック済み</span></div><div class="c-warn"><b>'+(total-done)+'</b><span>残り</span></div><div><button class="sbtn" id="btnShowList">残りを見る</button></div></div>';
+  } else {
+    var c3 = todayCounts('read');
+    html = '<div class="counts"><div><b>'+c3.all+'</b><span>今日の読み取り</span></div><div class="c-warn"><b>'+c3.DUP+'</b><span>今日の重複</span></div></div>';
+  }
+  p.innerHTML = html;
+  var b;
+  if ((b=$('btnPairReset'))) b.onclick = function(){ pairA=null; renderPanel(); idleMessage(); };
+  if ((b=$('btnMasterScan'))) b.onclick = function(){ nextIsMaster=!nextIsMaster; busyUntil = Date.now()+300; renderPanel(); idleMessage(); };
+  if ((b=$('btnMasterType'))) b.onclick = function(){ var v = prompt('マスターの値を入力', state.master||''); if (v!==null && C.clean(v)){ setMaster(C.clean(v), '手入力'); } };
+  if ((b=$('btnShowList'))) b.onclick = openList;
+  if ((b=$('btnAddEnd'))) b.onclick = function(){ listAddMode=false; renderPanel(); idleMessage(); };
+}
+function idleMessage(){
+  var m = state.mode;
+  if (m==='pair') setResult('info', pairA ? '2つ目を読み取ってください' : '1つ目を読み取ってください', pairA ? '1つ目: '+shortv(pairA.value) : '');
+  else if (m==='master') setResult('info', state.master && !nextIsMaster ? '照合するコードを読み取ってください' : 'マスターを読み取ってください', state.master && !nextIsMaster ? 'マスター: '+shortv(state.master) : '');
+  else if (m==='list') setResult('info', listAddMode ? 'リストに追加するコードを読み取ってください' : state.list.length ? 'リストと照合します' : 'リストを登録してください', state.list.length ? '登録 '+state.list.length+'件' : '');
+  else setResult('info','読み取った値を記録します','同じ日に同じ値を2回読むと「重複」と表示します');
+  renderRuleBadge();
+}
+function setMode(m, force){
+  if (!force){
+    if (holding){ toast('NGを確認してから切り替えてください'); return; }
+    if (m === state.mode) return;
+    if (pairA && !confirm('1つ目を読み取り済みです。取り消して切り替えますか？')) return;
+    if (listAddMode && !confirm('スキャン追加をやめて切り替えますか？')) return;
+  }
+  state.mode = m; saveState();
+  pairA = null; nextIsMaster = false; listAddMode = false;
+  scanGen++; tracker.reset(); busyUntil = Date.now() + 400;
+  Array.prototype.forEach.call($('modes').children, function(b){ b.className = b.dataset.mode===m ? 'on' : ''; });
+  renderPanel(); idleMessage(); clearFlash();
+}
+function setMaster(v, how){
+  state.master = cut(v); nextIsMaster = false; saveState();
+  addHist({result:'INFO', value:v, note:'マスター登録'+(how?'（'+how+'）':'')});
+  renderPanel();
+  setResult('info','マスターを登録しました', v); renderRuleBadge();
+  flash('info','登録',600); feedback('INFO');
+}
+
+/* ---------- 判定（1つの値） ---------- */
+function onCode(value, format){
+  value = C.clean(value);
+  if (!value || holding) return;
+  var now = Date.now(), m = state.mode, rules = settings.rules;
+  if (m === 'pair'){
+    if (!pairA){
+      pairA = {value:value, format:format, at:now, cleared:false};
+      renderPanel();
+      setResult('info','2つ目を読み取ってください','1つ目: '+shortv(value));
+      flash('info','1つ目',500); feedback('INFO');
+      busyUntil = now + 400;
+      return;
+    }
+    var ok = C.matches(pairA.value, value, rules, true);
+    addHist({result: ok?'OK':'NG', value:value, ref:pairA.value, format:format});
+    judge(ok, '1つ目: '+shortv(pairA.value)+'\n2つ目: '+shortv(value));
+    pairA = null; renderPanel();
+    if (ok){
+      var d = Math.max(0, +settings.nextDelay||0)*1000;
+      busyUntil = now + Math.max(d, 400);
+      setTimeout(function(){ if (!holding && state.mode==='pair' && !pairA) setResult('info','1つ目を読み取ってください','前回: OK '+shortv(value)); }, d+50);
+    }
+    return;
+  }
+  if (m === 'master'){
+    if (nextIsMaster || !state.master){ setMaster(value); busyUntil = now + 600; return; }
+    var ok2 = C.matches(state.master, value, rules, false);
+    addHist({result: ok2?'OK':'NG', value:value, ref:state.master, format:format});
+    judge(ok2, '読み取り: '+shortv(value)+'\nマスター: '+shortv(state.master));
+    renderPanel(); busyUntil = now + 500;
+    return;
+  }
+  if (m === 'list'){
+    if (listAddMode){
+      if (C.findInList(state.list, value, rules) >= 0){ setResult('warn','登録済みです', value); flash('warn','登録済',600); feedback('WARN'); }
+      else { state.list.push({code:cut(value),label:''}); saveState(); setResult('info','リストに追加しました', value+'（'+state.list.length+'件）'); flash('info','追加',500); feedback('INFO'); }
+      renderPanel(); busyUntil = now + 400; return;
+    }
+    if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト」から登録してください'); feedback('WARN'); return; }
+    var idx = C.findInList(state.list, value, rules);
+    if (idx < 0){
+      addHist({result:'NG', value:value, format:format, note:'リストにない'});
+      judge(false, 'リストにありません: '+shortv(value));
+    } else {
+      var item = state.list[idx], key = item.code, label = item.label ? '（'+item.label+'）' : '';
+      if (state.checked[key]){
+        addHist({result:'DONE', value:value, ref:key, format:format, note:'チェック済み'});
+        setResult('warn','チェック済みです', key+label+'\n'+C.fmtTime(state.checked[key])+' に確認');
+        flash('warn','済',800); feedback('WARN');
+      } else {
+        state.checked[key] = Date.now(); saveState();
+        addHist({result:'OK', value:value, ref:key, format:format, note:item.label||''});
+        var done = Object.keys(state.checked).length;
+        judge(true, key+label+'\n'+done+' / '+state.list.length+' 件'+(done===state.list.length?'  全部そろいました':''));
+      }
+    }
+    renderPanel(); busyUntil = now + 500;
+    return;
+  }
+  // 読取のみ（同じ日の重複を知らせる）
+  var st = startOfToday(), nv = C.normalize(value, rules), dup = false;
+  for (var i=0;i<history.length;i++){ var h = history[i]; if (h.t < st) break;
+    if (h.mode==='read' && (h.result==='READ'||h.result==='DUP') && C.normalize(h.value, rules)===nv){ dup = true; break; } }
+  addHist({result: dup?'DUP':'READ', value:value, format:format});
+  if (dup){ setResult('warn','重複（今日すでに読み取りました）', value); flash('warn','重複',700); feedback('WARN'); }
+  else { setResult('info','読み取りました', value+(format?'  ['+fmtLabel(format)+']':'')); flash('info','読取',400); feedback('INFO'); }
+  renderPanel(); busyUntil = now + 300;
+}
+function judge(ok, sub){
+  if (ok){ setResult('ok','OK　一致', sub); flash('ok','OK',900); feedback('OK'); }
+  else {
+    feedback('NG'); lastNGsound = Date.now();
+    if (settings.holdNG){ holding = true; setResult('ng','NG　不一致', sub, true); flash('ng','NG',0); }
+    else { setResult('ng','NG　不一致', sub); flash('ng','NG',1500); }
+  }
+}
+var lastNGsound = 0;
+function releaseHold(){
+  holding = false; clearFlash(); $('result').classList.remove('hold');
+  scanGen++; tracker.reset(); busyUntil = Date.now() + 500; idleMessage();
+}
+$('result').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
+
+/* ---------- カメラ映像からの判定（複数コード・安定化） ---------- */
+var NG_SETTLE = 350; // 不一致と決める前に、同じラベルの別のコードが見えるのを待つ時間
+function onFrame(results, gen){
+  if (gen !== scanGen) return;
+  var now = Date.now();
+  var present = tracker.frame(results, now);
+  if (holding){
+    // NGで止まっている間にコードを読み続けたら、もう一度知らせる
+    if (present.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。結果の欄をタップして確認してください'); }
+    return;
+  }
+  var fresh = present.filter(function(p){ return !p.accepted; });
+  if (state.mode === 'pair' && pairA && !pairA.cleared){
+    if (!results.length && now - tracker.lastAny >= 250) pairA.cleared = true;
+    else if (present.length && now - pairA.at > 2000) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
+  }
+  if (now < busyUntil || !fresh.length) return;
+  var m = state.mode, rules = settings.rules;
+  var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
+  var oldest = function(list){ return list.reduce(function(a,b){ return a.first <= b.first ? a : b; }); };
+  if (m === 'pair'){
+    if (pairA && !pairA.cleared) return;
+    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。1つだけ入るように近づけてください'); return; }
+    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
+  }
+  if (m === 'master' && (nextIsMaster || !state.master)){
+    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。マスターにするコードだけを写してください'); return; }
+    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
+  }
+  if (m === 'master' || (m === 'list' && !listAddMode)){
+    var hit = fresh.filter(function(p){ return m==='master' ? C.matches(state.master, p.text, rules, false) : C.findInList(state.list, p.text, rules) >= 0; });
+    if (m === 'list' && hit.length > 1){ // 未チェックのものを優先
+      var un = hit.filter(function(p){ var i = C.findInList(state.list, p.text, rules); return !state.checked[state.list[i].code]; });
+      if (un.length) hit = un;
+    }
+    if (hit.length){ acceptAll(); onCode(hit[0].text, hit[0].format); return; }
+    var o = oldest(fresh);
+    if (now - o.first < NG_SETTLE) return; // もう少し待つ
+    acceptAll(); onCode(o.text, o.format); return;
+  }
+  if (m === 'list' && listAddMode){
+    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。1つだけ写してください'); return; }
+    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
+  }
+  // 読取のみ: 映っているものを全部記録
+  fresh.forEach(function(p){ tracker.accept(p.text); onCode(p.text, p.format); busyUntil = 0; });
+  busyUntil = now + 300;
+}
+
+/* ---------- デコーダ ---------- */
+var zxReady = null;
+function b64ToBytes(b64){ var bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (var i=0;i<n;i++) u[i]=bin.charCodeAt(i); return u; }
+function initDecoder(){
+  if (!zxReady){
+    zxReady = ZXingWASM.prepareZXingModule({ overrides:{ wasmBinary: b64ToBytes(WASM_B64).buffer }, fireImmediately:true })
+      .then(function(){ WASM_B64 = null; return true; });
+  }
+  return zxReady;
+}
+function readerOpts(){
+  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:false, tryDownscale:true,
+    maxNumberOfSymbols:4 };
+}
+function decodeAll(input){
+  return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts()); })
+    .then(function(rs){
+      var out = [], seen = {};
+      (rs||[]).forEach(function(r){
+        if (r.isValid === false || !r.text) return;
+        var a = C.acceptResult(r.text, r.format); if (!a || seen[a.text]) return;
+        seen[a.text] = 1; a.position = r.position; out.push(a);
+      });
+      return out;
+    });
+}
+
+/* ---------- カメラ ---------- */
+var video = $('video'), stream = null, track = null, loopId = 0, decoding = false, starting = 0, startToken = 0;
+var canvas = document.createElement('canvas'), ctx2d = canvas.getContext('2d', { willReadFrequently:true });
+var backCams = [], zoomLevels = [], torchOn = false, wakeLock = null, lastDecodeAt = 0, lastFoundAt = 0;
+var paused = false;
+
+function camMsg(text, showBtn){
+  $('camMsg').classList.toggle('hidden', !text);
+  $('camMsgText').textContent = text || '';
+  $('btnStart').classList.toggle('hidden', !showBtn);
+}
+function sheetOpen(){ return !!document.querySelector('.sheet.open'); }
+function startCamera(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    camMsg('このブラウザではカメラを使えません。iPhoneはSafariで開いてください。「手入力」と「写真から読み取る」は使えます。', false); return Promise.resolve();
+  }
+  if (starting && Date.now() - starting < 4000) return Promise.resolve(); // 起動中の二重起動を防ぐ
+  var token = ++startToken; starting = Date.now();
+  stopCamera(true);
+  camMsg('カメラを起動しています…', false);
+  var base = { width:{ideal:1920}, height:{ideal:1080} };
+  var v = Object.assign({}, base); if (state.deviceId) v.deviceId = { exact: state.deviceId }; else v.facingMode = { ideal:'environment' };
+  return navigator.mediaDevices.getUserMedia({ video:v, audio:false }).catch(function(err){
+    if (state.deviceId && err && err.name !== 'NotAllowedError'){ state.deviceId = null; saveState(); return navigator.mediaDevices.getUserMedia({ video:Object.assign({ facingMode:{ideal:'environment'} }, base), audio:false }); }
+    throw err;
+  }).then(function(s){
+    if (token !== startToken){ s.getTracks().forEach(function(t){ t.stop(); }); return 'stale'; }
+    stream = s; track = s.getVideoTracks()[0];
+    track.addEventListener('ended', function(){ if (stream === s && state.camOn && document.visibilityState==='visible') setTimeout(startCamera, 400); });
+    video.srcObject = s;
+    return video.play();
+  }).then(function(r){
+    if (r === 'stale' || token !== startToken) return;
+    starting = 0;
+    state.camOn = true; saveState();
+    camMsg('', false);
+    setupCamTools();
+    requestWake();
+    var id = ++loopId; scheduleTick(id);
+  }).catch(function(err){
+    if (token !== startToken) return;
+    starting = 0;
+    var n = err && err.name;
+    var msg = n==='NotAllowedError' ? 'カメラの使用が許可されていません。Safariのアドレスバーの「ぁあ」→「Webサイトの設定」→「カメラ」を「許可」にしてから、下のボタンを押してください。'
+      : n==='NotFoundError' ? 'カメラが見つかりません。' : 'カメラを起動できませんでした（'+(n||err)+'）';
+    camMsg(msg, true);
+  });
+}
+function stopCamera(keepFlag){
+  loopId++;
+  if (video.cancelVideoFrameCallback && rvfcHandle) { try{ video.cancelVideoFrameCallback(rvfcHandle); }catch(e){} }
+  if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); }
+  stream = null; track = null; video.srcObject = null;
+  if (!keepFlag){ state.camOn = false; saveState(); }
+  releaseWake();
+}
+function applyCam(c){ return track ? track.applyConstraints({ advanced:[c] }) : Promise.reject(); }
+function setupCamTools(){
+  var caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  zoomLevels = [];
+  if (caps.zoom && caps.zoom.max > caps.zoom.min){
+    [1,1.5,2,3].forEach(function(z){ if (z>=caps.zoom.min && z<=caps.zoom.max) zoomLevels.push(z); });
+  }
+  $('btnZoom').classList.toggle('hidden', zoomLevels.length < 2);
+  if (zoomLevels.length >= 2 && zoomLevels.indexOf(state.zoom) >= 0 && state.zoom !== 1) applyCam({ zoom:state.zoom }).catch(function(){ state.zoom = 1; });
+  else if (zoomLevels.indexOf(state.zoom) < 0) state.zoom = zoomLevels[0] || 1;
+  $('btnZoom').textContent = state.zoom+'x';
+  $('btnTorch').classList.toggle('hidden', !caps.torch);
+  torchOn = false;
+  if (caps.torch && state.torch) applyCam({ torch:true }).then(function(){ torchOn = true; $('btnTorch').classList.add('on'); }).catch(function(){});
+  else $('btnTorch').classList.remove('on');
+  navigator.mediaDevices.enumerateDevices().then(function(ds){
+    var cams = ds.filter(function(d){ return d.kind==='videoinput'; });
+    backCams = cams.filter(function(d){ return /back|rear|背面|environment/i.test(d.label); });
+    if (backCams.length < 2) backCams = cams;
+    $('btnSwitch').classList.toggle('hidden', backCams.length < 2);
+    // 初回だけ: 近くにピントが合いやすい背面カメラ（トリプル/デュアル広角）を選ぶ
+    if (!state.autoPicked && !state.deviceId){
+      state.autoPicked = true; saveState();
+      var pick = backCams.filter(function(d){ return /triple|トリプル/i.test(d.label); })[0] || backCams.filter(function(d){ return /dual wide|デュアル広角/i.test(d.label); })[0];
+      var cur = track && track.getSettings ? track.getSettings().deviceId : null;
+      if (pick && pick.deviceId !== cur){ state.deviceId = pick.deviceId; saveState(); startCamera(); }
+    }
+  }).catch(function(){});
+}
+$('btnZoom').onclick = function(e){ e.stopPropagation(); if (!track || zoomLevels.length < 2) return;
+  var z = zoomLevels[(zoomLevels.indexOf(state.zoom)+1) % zoomLevels.length];
+  applyCam({ zoom:z }).then(function(){ state.zoom = z; saveState(); $('btnZoom').textContent = z+'x'; }).catch(function(){ toast('ズームできませんでした'); }); };
+$('btnTorch').onclick = function(e){ e.stopPropagation(); if (!track) return; var on = !torchOn;
+  applyCam({ torch:on }).then(function(){ torchOn = on; state.torch = on; saveState(); $('btnTorch').classList.toggle('on', on); }).catch(function(){ toast('ライトを使えませんでした'); }); };
+$('btnSwitch').onclick = function(e){ e.stopPropagation(); if (!backCams.length || starting) return;
+  var cur = track && track.getSettings ? track.getSettings().deviceId : null;
+  var i = backCams.findIndex(function(d){ return d.deviceId===cur; });
+  var next = backCams[(i+1) % backCams.length];
+  state.deviceId = next.deviceId; state.zoom = 1; saveState();
+  startCamera().then(function(){ toast(next.label || 'カメラを切り替えました'); }); };
+$('btnPause').onclick = function(e){ e.stopPropagation(); unlockAudio(); setPaused(!paused); };
+function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.reset(); } }
+$('btnStart').onclick = function(e){ e.stopPropagation(); unlockAudio(); startCamera(); };
+$('cam').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
+
+var rvfcHandle = 0;
+function scheduleTick(id){
+  if (id !== loopId) return;
+  if (video.requestVideoFrameCallback) rvfcHandle = video.requestVideoFrameCallback(function(){ tick(id); });
+  else setTimeout(function(){ tick(id); }, 60);
+}
+function tick(id){
+  if (id !== loopId) return;
+  var now = Date.now();
+  // 何も映っていない間は少しゆっくり（電池の節約）
+  var interval = now - lastFoundAt < 3000 ? 70 : 150;
+  if (decoding || paused || sheetOpen() || video.readyState < 2 || document.visibilityState!=='visible' || now - lastDecodeAt < interval){
+    setTimeout(function(){ scheduleTick(id); }, 40); return;
+  }
+  var vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh){ setTimeout(function(){ scheduleTick(id); }, 100); return; }
+  // ガイド枠の範囲だけを切り出して読む（速く、枠外のコードを拾わない）
+  var el = video.getBoundingClientRect(), g = $('guide').getBoundingClientRect();
+  var scale = Math.max(el.width/vw, el.height/vh); // object-fit: cover
+  var ox = (vw*scale - el.width)/2, oy = (vh*scale - el.height)/2;
+  var sx = Math.max(0, (g.left - el.left + ox)/scale), sy = Math.max(0, (g.top - el.top + oy)/scale);
+  var sw = Math.min(vw - sx, g.width/scale), sh = Math.min(vh - sy, g.height/scale);
+  var k = Math.min(1, 1280 / sw), cw = Math.round(sw*k), ch = Math.round(sh*k);
+  if (canvas.width !== cw) canvas.width = cw; if (canvas.height !== ch) canvas.height = ch;
+  ctx2d.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+  var img = ctx2d.getImageData(0, 0, cw, ch);
+  decoding = true; lastDecodeAt = now;
+  var gen = scanGen;
+  decodeAll(img).then(function(rs){
+    decoding = false;
+    if (id !== loopId) return;
+    if (rs.length) lastFoundAt = Date.now();
+    onFrame(rs, gen);
+    scheduleTick(id);
+  }).catch(function(err){ decoding = false; console.error(err); setTimeout(function(){ scheduleTick(id); }, 300); });
+}
+
+/* 画面を消さない */
+function requestWake(){
+  if (!settings.wake || !('wakeLock' in navigator) || wakeLock) return;
+  navigator.wakeLock.request('screen').then(function(l){ wakeLock = l; l.addEventListener('release', function(){ wakeLock = null; }); }).catch(function(){});
+}
+function releaseWake(){ if (wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; } }
+
+/* 別のアプリから戻ったら自動でカメラを再開 */
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'hidden'){ if (stream) stopCamera(true); }
+  else { updateMute(); if (state.camOn) startCamera(); }
+});
+window.addEventListener('pageshow', function(e){ if (e.persisted && state.camOn && !stream) startCamera(); });
+
+/* 写真から読み取る（大きな写真は縮めてから） */
+function photoToImageData(file){
+  return new Promise(function(res, rej){
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function(){
+      try{
+        var k = Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+        var c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth*k); c.height = Math.round(im.naturalHeight*k);
+        var x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(x.getImageData(0, 0, c.width, c.height));
+      }catch(e){ URL.revokeObjectURL(url); rej(e); }
+    };
+    im.onerror = function(){ URL.revokeObjectURL(url); rej(new Error('画像を開けません')); };
+    im.src = url;
+  });
+}
+$('photo').addEventListener('change', function(){
+  var f = this.files && this.files[0]; this.value = '';
+  if (!f) return;
+  unlockAudio();
+  if (holding){ toast('NGを確認してから読み取ってください'); return; }
+  setResult('info','写真を読み取り中…','');
+  photoToImageData(f).catch(function(){ return f; }).then(function(img){
+    return decodeAll(img).then(function(rs){ return { rs:rs, w:img.width||0, h:img.height||0 }; });
+  }).then(function(o){
+    var r = C.pickCenter(o.rs, o.w, o.h);
+    if (r) onCode(r.text, r.format);
+    else { setResult('warn','コードが見つかりませんでした','明るい場所で、コードを大きく写してください'); feedback('WARN'); }
+  }).catch(function(){ setResult('warn','写真を読み取れませんでした',''); });
+});
+
+/* 手入力（Bluetoothなどの外付けリーダーも） */
+function showManual(show){ state.showManual = show; saveState(); $('manual').classList.toggle('hidden', !show); $('btnManual').classList.toggle('on', show); $('btnManual').textContent = show ? '手入力を閉じる' : '手入力'; }
+$('btnManual').onclick = function(){ showManual(!state.showManual); if (state.showManual) $('manualInput').focus(); };
+$('manual').addEventListener('submit', function(e){
+  e.preventDefault(); unlockAudio();
+  var inp = $('manualInput'), v = C.clean(inp.value);
+  if (!v) return;
+  if (holding){ toast('NGを確認してから入力してください'); feedback('NG'); return; }
+  onCode(v, '');
+  inp.value = '';
+});
+
+/* ---------- 共有・履歴 ---------- */
+function stamp(){ var d = new Date(); return d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'_'+('0'+d.getHours()).slice(-2)+('0'+d.getMinutes()).slice(-2); }
+function shareText(text, name, type){
+  var file; try{ file = new File([text], name, { type:type }); }catch(e){}
+  if (file && navigator.canShare && navigator.canShare({ files:[file] })){
+    navigator.share({ files:[file], title:name }).catch(function(err){ if (err && err.name!=='AbortError') downloadBlob(text, name, type); });
+  } else downloadBlob(text, name, type);
+}
+function downloadBlob(text, name, type){
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('btnShare').onclick = function(){
+  if (!history.length){ toast('履歴がありません'); return; }
+  shareText(C.toCSV(history), '照合履歴_'+stamp()+'.csv', 'text/csv');
+};
+$('btnClearHist').onclick = function(){
+  if (!history.length){ toast('履歴はありません'); return; }
+  if (!confirm('履歴 '+history.length+' 件を消します。先に「CSVで共有」で残しておくと安心です。消しますか？')) return;
+  history = []; save(LS.hist, history); renderHist(); renderPanel(); toast('履歴を消しました');
+};
+
+/* ---------- 設定シート ---------- */
+function openSheet(id){ $(id).classList.add('open'); scanGen++; }
+function closeSheets(){
+  if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'); renderPanel(); idleMessage(); }
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.classList.remove('open'); });
+  scanGen++; tracker.reset(); busyUntil = Date.now() + 400;
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(b){ b.onclick = closeSheets; });
+Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.addEventListener('click', function(e){ if (e.target===s) closeSheets(); }); });
+
+function fillSettings(){
+  var r = settings.rules;
+  $('sCompare').value = r.compare; $('sIgnoreSpaces').checked = r.ignoreSpaces; $('sIgnoreCase').checked = r.ignoreCase;
+  $('sIgnoreZeros').checked = r.ignoreZeros; $('sExtract').value = r.extract; $('sSplitChar').value = r.splitChar;
+  $('sSplitIndex').value = r.splitIndex; $('sRangeStart').value = r.rangeStart; $('sRangeLength').value = r.rangeLength;
+  $('sHoldNG').checked = settings.holdNG; $('sNextDelay').value = settings.nextDelay; $('sGap').value = settings.gap; $('sPairTimeout').value = settings.pairTimeout;
+  $('sSound').checked = settings.sound; $('sVibrate').checked = settings.vibrate; $('sWake').checked = settings.wake;
+  $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
+  $('fmts').innerHTML = FORMATS.map(function(f){ return '<label><input type="checkbox" value="'+f[0]+'"'+(settings.formats.indexOf(f[0])>=0?' checked':'')+'>'+f[1]+'</label>'; }).join('');
+  var off = !('serviceWorker' in navigator) ? 'このブラウザは非対応' : navigator.serviceWorker.controller ? '有効（電波がなくても開けます）' : '準備中、または sw.js がありません';
+  $('aboutText').textContent = 'バージョン '+APP_VERSION+'　オフライン: '+off+'　データはこの端末の中だけに保存され、外には送りません。';
+  updateTest();
+}
+function readSettings(){
+  var r = settings.rules;
+  r.compare = $('sCompare').value; r.ignoreSpaces = $('sIgnoreSpaces').checked; r.ignoreCase = $('sIgnoreCase').checked;
+  r.ignoreZeros = $('sIgnoreZeros').checked; r.extract = $('sExtract').value; r.splitChar = $('sSplitChar').value || ',';
+  r.splitIndex = Math.max(1, parseInt($('sSplitIndex').value,10)||1); r.rangeStart = Math.max(1, parseInt($('sRangeStart').value,10)||1);
+  r.rangeLength = Math.max(0, parseInt($('sRangeLength').value,10)||0);
+  settings.holdNG = $('sHoldNG').checked; settings.nextDelay = Math.max(0, parseFloat($('sNextDelay').value)||0);
+  settings.gap = Math.max(0.2, parseFloat($('sGap').value)||0.8); tracker.gapMs = settings.gap*1000;
+  settings.pairTimeout = Math.max(0, parseFloat($('sPairTimeout').value)||0);
+  settings.sound = $('sSound').checked; settings.vibrate = $('sVibrate').checked; settings.wake = $('sWake').checked;
+  settings.formats = Array.prototype.map.call(document.querySelectorAll('#fmts input:checked'), function(i){ return i.value; });
+  if (!settings.formats.length) toast('コードが1つも選ばれていないので、すべて読みます');
+  $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
+  saveSettings(); updateTest(); renderRuleBadge(); updateMute();
+  if (settings.wake && stream) requestWake(); if (!settings.wake) releaseWake();
+}
+function updateTest(){
+  var v = $('sTest').value;
+  $('sTestOut').textContent = v ? '比べる部分: 「'+C.normalize(v, settings.rules)+'」' : '';
+}
+$('sheetSettings').addEventListener('change', function(e){ if (e.target.id !== 'importFile' && e.target.id !== 'sTest') readSettings(); });
+$('sheetSettings').addEventListener('input', function(e){ if (e.target.id==='sTest') updateTest(); });
+$('btnSettings').onclick = function(){ unlockAudio(); fillSettings(); openSheet('sheetSettings'); };
+
+$('btnExport').onclick = function(){
+  var data = JSON.stringify({ app:'code-scanner', version:APP_VERSION, settings:settings, list:state.list, master:state.master }, null, 1);
+  shareText(data, '照合スキャナー設定_'+stamp()+'.json', 'application/json');
+};
+$('btnImportLabel').onclick = function(){ $('importFile').click(); };
+$('importFile').addEventListener('change', function(){
+  var f = this.files && this.files[0]; this.value=''; if (!f) return;
+  f.text().then(function(t){
+    var d = JSON.parse(t);
+    if (!d || d.app!=='code-scanner') throw new Error('このアプリの設定ファイルではありません');
+    if (d.settings) { settings = C.sanitizeSettings(d.settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000; saveSettings(); }
+    if (Array.isArray(d.list)){ state.list = C.sanitizeList(d.list); state.checked = {}; }
+    if (typeof d.master === 'string') state.master = cut(C.clean(d.master)) || null;
+    saveState(); fillSettings(); renderPanel(); idleMessage(); toast('読み込みました');
+  }).catch(function(e){ toast('読み込めませんでした: '+e.message); });
+});
+
+/* ---------- リストシート ---------- */
+var listTextShown = '';
+function syncListText(){ listTextShown = $('listText').value = state.list.map(function(x){ return x.label ? x.code+'\t'+x.label : x.code; }).join('\n'); $('lCodeCol').value = 1; $('lSkipHeader').checked = false; renderListItems(); }
+function renderListItems(){
+  var total = state.list.length, done = Object.keys(state.checked).length;
+  $('listSummary').textContent = total ? ('登録 '+total+'件　チェック済み '+done+'件　残り '+(total-done)+'件') : '';
+  var rest = state.list.filter(function(x){ return !state.checked[x.code]; });
+  var fin = state.list.filter(function(x){ return state.checked[x.code]; });
+  $('listItems').innerHTML = rest.concat(fin).slice(0, 500).map(function(x){
+    var d = state.checked[x.code];
+    return '<div class="li'+(d?' done':'')+'"><span class="st" style="color:'+(d?'var(--ok)':'var(--warn)')+'">'+(d?'済':'未')+'</span><span class="v">'+esc(x.code)+(x.label?' <span class="tm">'+esc(x.label)+'</span>':'')+'</span></div>';
+  }).join('');
+}
+function openList(){ syncListText(); $('btnListScanAdd').textContent = listAddMode ? 'スキャン追加をやめる' : 'スキャンで追加'; openSheet('sheetList'); }
+$('btnList').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } openList(); };
+function applyListText(){
+  var items = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
+  var keep = {}; items.forEach(function(x){ if (state.checked[x.code]) keep[x.code] = state.checked[x.code]; });
+  state.list = items; state.checked = keep; saveState();
+  listTextShown = $('listText').value;
+  return items.length;
+}
+$('btnListSave').onclick = function(){
+  var n = applyListText(); listAddMode = false; closeSheets();
+  if (state.mode!=='list') setMode('list', true); else { renderPanel(); idleMessage(); }
+  toast('リスト '+n+'件を保存しました');
+};
+$('btnListScanAdd').onclick = function(){
+  applyListText(); var on = !listAddMode; closeSheets();
+  if (state.mode!=='list') setMode('list', true);
+  listAddMode = on; renderPanel(); idleMessage();
+};
+$('lCodeCol').addEventListener('change', function(){ listTextShown = null; });
+$('lSkipHeader').addEventListener('change', function(){ listTextShown = null; });
+$('btnListShare').onclick = function(){ if ($('listText').value !== listTextShown) applyListText(); if (!state.list.length){ toast('リストが空です'); return; } shareText(C.listToCSV(state.list, state.checked), '照合リスト_'+stamp()+'.csv', 'text/csv'); };
+$('btnListResetChecks').onclick = function(){ if (!confirm('チェックを全部外します。よろしいですか？')) return; state.checked = {}; saveState(); renderListItems(); renderPanel(); idleMessage(); };
+$('btnListClear').onclick = function(){ if (!confirm('リストを空にします。よろしいですか？')) return; state.list=[]; state.checked={}; saveState(); syncListText(); renderPanel(); idleMessage(); };
+
+/* ---------- モード切替 ---------- */
+Array.prototype.forEach.call($('modes').children, function(b){ b.onclick = function(){ unlockAudio(); setMode(b.dataset.mode); }; });
+
+/* 2点照合: 1つ目を置いたままにしない */
+setInterval(function(){
+  if (pairA && settings.pairTimeout > 0 && !holding && Date.now() - pairA.at > settings.pairTimeout*1000){
+    var v = pairA.value; pairA = null; renderPanel();
+    setResult('warn','時間切れ。1つ目から読み直してください','取り消した1つ目: '+shortv(v)); flash('warn','やり直し',900); feedback('WARN');
+  }
+}, 1000);
+
+/* ---------- 起動 ---------- */
+document.addEventListener('touchend', unlockAudio, { passive:true });
+document.addEventListener('click', unlockAudio);
+setMode(state.mode, true);
+showManual(state.showManual);
+renderHist();
+setResult('info','読み込み中…','');
+updateMute();
+initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取り部品を準備できませんでした', String(e)); });
+function firstCam(){ if (state.camOn) startCamera(); else camMsg('カメラを使って読み取ります', true); }
+if (navigator.permissions && navigator.permissions.query){
+  navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn) startCamera(); else camMsg('カメラを使って読み取ります', true); }).catch(firstCam);
+} else firstCam();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:'){
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+window.__app = { onCode:onCode, onFrame:function(rs){ onFrame(rs, scanGen); }, setMode:setMode, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, tracker:tracker, get pairA(){ return pairA; } };
+})();

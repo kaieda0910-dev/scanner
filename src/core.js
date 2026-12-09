@@ -1,0 +1,271 @@
+/* コード照合スキャナー: 照合ロジック（画面に依存しない部分）
+ * ブラウザでは window.ScanCore、Node では module.exports として使う。 */
+(function (root) {
+  'use strict';
+
+  var DEFAULT_RULES = {
+    compare: 'exact',      // exact | contains | prefix
+    ignoreSpaces: true,    // 空白・ハイフン・アンダーバーを無視
+    ignoreCase: true,      // 大文字小文字を無視
+    ignoreZeros: false,    // 先頭の0を無視
+    extract: 'none',       // none | split | range
+    splitChar: ',',
+    splitIndex: 1,         // 1始まり
+    rangeStart: 1,         // 1始まり
+    rangeLength: 0         // 0 = 最後まで
+  };
+
+  function withDefaults(rules) {
+    var r = {};
+    for (var k in DEFAULT_RULES) r[k] = DEFAULT_RULES[k];
+    if (rules) for (var j in rules) if (rules[j] !== undefined) r[j] = rules[j];
+    return r;
+  }
+
+  // 改行やタブ、制御文字（GS など）を取り除く
+  function clean(raw) {
+    return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  }
+
+  function unescapeSplit(ch) {
+    if (ch === '\\t' || ch === 'TAB' || ch === 'tab') return '\t';
+    return ch;
+  }
+
+  // 比較する部分を取り出す。取り出せないときは全体を使う。
+  function extract(value, rules) {
+    var r = withDefaults(rules);
+    var v = String(value);
+    if (r.extract === 'split' && r.splitChar) {
+      var parts = v.split(unescapeSplit(r.splitChar));
+      var i = (parseInt(r.splitIndex, 10) || 1) - 1;
+      if (parts.length > 1 && i >= 0 && i < parts.length) return parts[i];
+      return v;
+    }
+    if (r.extract === 'range') {
+      var s = Math.max(0, (parseInt(r.rangeStart, 10) || 1) - 1);
+      var len = parseInt(r.rangeLength, 10) || 0;
+      if (s >= v.length) return v;
+      return len > 0 ? v.substr(s, len) : v.substr(s);
+    }
+    return v;
+  }
+
+  function strip(v, r) {
+    // 全角英数字を半角に
+    v = v.replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+         .replace(/　/g, ' ');
+    if (r.ignoreSpaces) v = v.replace(/[\s\-_‐-―−ー]/g, '');
+    else v = v.trim();
+    return v;
+  }
+
+  function normalize(value, rules) {
+    var r = withDefaults(rules);
+    var v = clean(value);
+    // 区切り文字で分けるときは先に分ける（区切りがハイフンでも使えるように）。
+    // 文字位置で取り出すときは、空白・ハイフンを除いてから数える。
+    if (r.extract === 'range') v = extract(strip(v, r), r);
+    else v = strip(extract(v, r), r);
+    if (r.ignoreCase) v = v.toUpperCase();
+    if (r.ignoreZeros) v = v.replace(/^0+(?=.)/, '');
+    return v;
+  }
+
+  var MIN_PART = 4; // 「含む」「先頭一致」で、短い方がこれより短いと一致にしない
+
+  // ref = 基準（マスター・リスト・1つ目）、read = 読み取った値
+  // both = true のときは向きを問わない（2点照合）。false のときは「読み取った値が基準を含む」だけ。
+  function matches(ref, read, rules, both) {
+    var r = withDefaults(rules);
+    var x = normalize(ref, r), y = normalize(read, r);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    if (r.compare === 'exact') return false;
+    var test = r.compare === 'prefix'
+      ? function (long, short) { return long.indexOf(short) === 0; }
+      : function (long, short) { return long.indexOf(short) >= 0; };
+    if (x.length >= MIN_PART && test(y, x)) return true;
+    if (both && y.length >= MIN_PART && test(x, y)) return true;
+    return false;
+  }
+
+  // リスト貼り付けの解析: 1行1件。カンマかタブで区切ると列に分ける。
+  // opts.codeCol: コードの列（1始まり、既定1）。opts.skipHeader: 1行目を見出しとして飛ばす。
+  // コード以外の列は「名前」としてまとめて表示する。
+  function splitRow(line) {
+    var sep = line.indexOf('\t') >= 0 ? '\t' : ',';
+    var out = [], cur = '', q = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"' && cur === '') q = true;
+      else if (ch === sep) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out.map(function (c) { return c.trim(); });
+  }
+  function parseList(text, opts) {
+    opts = opts || {};
+    var col = Math.max(1, parseInt(opts.codeCol, 10) || 1) - 1;
+    var out = [], seen = {};
+    var lines = String(text || '').split(/\r?\n/);
+    if (opts.skipHeader) lines = lines.slice(1);
+    lines.forEach(function (line) {
+      var t = String(line).replace(/[\u0000-\u0008\u000a-\u001f\u007f]/g, '').trim();
+      if (!t) return;
+      var cells = splitRow(t);
+      var code = clean(cells[col] || '');
+      var label = cells.filter(function (c, i) { return i !== col && c; }).join(' / ');
+      if (!code || seen[code]) return;
+      seen[code] = true;
+      out.push({ code: code.slice(0, 512), label: clean(label).slice(0, 200) });
+    });
+    return out;
+  }
+
+  // リストから一致する項目を探す。完全一致を優先し、なければ一番長いコードの項目。
+  function findInList(list, value, rules) {
+    var r = withDefaults(rules), y = normalize(value, r), best = -1, bestLen = -1;
+    for (var i = 0; i < list.length; i++) {
+      var x = normalize(list[i].code, r);
+      if (x && x === y) return i;
+      if (matches(list[i].code, value, r, false) && x.length > bestLen) { best = i; bestLen = x.length; }
+    }
+    return best;
+  }
+
+  // GS1 のチェックデジット（JAN・ITF-14 など）
+  function gs1Valid(digits) {
+    if (!/^\d{8,18}$/.test(digits)) return false;
+    var sum = 0, n = digits.length;
+    for (var i = n - 2, w = 3; i >= 0; i--, w = 4 - w) sum += (+digits[i]) * w;
+    return (10 - sum % 10) % 10 === +digits[n - 1];
+  }
+
+  // 読み取り結果のふるい分け（誤読しやすい種類を厳しく見る）。使えないときは null。
+  function acceptResult(text, format) {
+    var t = clean(text), f = String(format || '');
+    if (!t) return null;
+    if (/^ITF/.test(f)) { if (!/^\d{14}$/.test(t) || !gs1Valid(t)) return null; }
+    if (f === 'UPCA' && /^0\d{12}$/.test(t)) t = t.slice(1);
+    return { text: t, format: f };
+  }
+
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    // 先頭が = + - @ のセルは表計算で式扱いされるので ' を付ける
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  var RESULT_LABEL = { OK: 'OK', NG: 'NG', READ: '読取', DUP: '重複', DONE: '済', INFO: '登録' };
+  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '読取のみ' };
+
+  function toCSV(history) {
+    var rows = [['日時', 'モード', '結果', '読み取った値', '比較した相手', 'コード種類', 'メモ']];
+    history.slice().reverse().forEach(function (h) {
+      rows.push([fmtTime(h.t), MODE_LABEL[h.mode] || h.mode, RESULT_LABEL[h.result] || h.result,
+        h.value, h.ref || '', h.format || '', h.note || '']);
+    });
+    return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  // 読み取り結果が複数あるとき、画像の中心に一番近いものを選ぶ
+  function pickCenter(results, width, height) {
+    if (!results || !results.length) return null;
+    var cx = width / 2, cy = height / 2, best = null, bestD = Infinity;
+    results.forEach(function (r) {
+      var p = r.position, x = cx, y = cy;
+      if (p && p.topLeft) {
+        x = (p.topLeft.x + p.topRight.x + p.bottomLeft.x + p.bottomRight.x) / 4;
+        y = (p.topLeft.y + p.topRight.y + p.bottomLeft.y + p.bottomRight.y) / 4;
+      }
+      var d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d < bestD) { bestD = d; best = r; }
+    });
+    return best;
+  }
+
+  // カメラの読み取りを安定させる仕組み
+  // ・2フレーム以上続けて見えたコードだけを「映っている」とみなす（誤読を減らす）
+  // ・一度受け付けた値は、いったん画面から gapMs 消えるまで受け付けない
+  function Tracker(gapMs) {
+    this.gapMs = gapMs; this.seen = {}; this.lastAny = 0; this.lastEmpty = 0;
+  }
+  // frame: [{text, format}] 1フレーム分。戻り値: いま安定して映っているコード一覧
+  Tracker.prototype.frame = function (results, now) {
+    var self = this, present = [];
+    if (!results.length) { this.lastEmpty = now; }
+    else this.lastAny = now;
+    results.forEach(function (r) {
+      var e = self.seen[r.text];
+      if (!e || now - e.last > self.gapMs) e = self.seen[r.text] = { hits: 0, first: now, last: now, accepted: false, format: r.format };
+      e.hits++; e.last = now; e.format = r.format;
+    });
+    for (var k in this.seen) {
+      var e2 = this.seen[k];
+      if (now - e2.last > this.gapMs) { delete this.seen[k]; continue; }
+      if (e2.hits >= 2 && now - e2.last < 400) present.push({ text: k, format: e2.format, accepted: e2.accepted });
+    }
+    return present;
+  };
+  Tracker.prototype.accept = function (text) { if (this.seen[text]) this.seen[text].accepted = true; };
+  Tracker.prototype.reset = function () { this.seen = {}; };
+  // 最後にコードが映ってから ms 以上、何も映っていないか
+  Tracker.prototype.clearFor = function (ms, now) { return this.lastEmpty >= this.lastAny && now - this.lastAny >= ms; };
+
+  // 保存データ・読み込みデータの確認
+  var FORMAT_NAMES = ['QRCode','MicroQRCode','RMQRCode','EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','Code39','Code93','ITF','Codabar','DataMatrix','PDF417','DataBar','DataBarExp','Aztec'];
+  function sanitizeSettings(s, defaults) {
+    var out = JSON.parse(JSON.stringify(defaults));
+    if (!s || typeof s !== 'object') return out;
+    ['holdNG', 'sound', 'vibrate', 'wake'].forEach(function (k) { if (typeof s[k] === 'boolean') out[k] = s[k]; });
+    ['nextDelay', 'gap', 'pairTimeout'].forEach(function (k) { var n = parseFloat(s[k]); if (isFinite(n) && n >= 0 && n <= 600) out[k] = n; });
+    if (Array.isArray(s.formats)) {
+      var f = s.formats.map(function (x) { return x === 'Code39' ? 'Code39Std' : x; }).filter(function (x) { return FORMAT_NAMES.indexOf(x) >= 0; });
+      if (f.length) out.formats = f.filter(function (x, i) { return f.indexOf(x) === i; });
+    }
+    var r = s.rules && typeof s.rules === 'object' ? s.rules : {};
+    if (['exact', 'contains', 'prefix'].indexOf(r.compare) >= 0) out.rules.compare = r.compare;
+    if (['none', 'split', 'range'].indexOf(r.extract) >= 0) out.rules.extract = r.extract;
+    ['ignoreSpaces', 'ignoreCase', 'ignoreZeros'].forEach(function (k) { if (typeof r[k] === 'boolean') out.rules[k] = r[k]; });
+    if (typeof r.splitChar === 'string' && r.splitChar) out.rules.splitChar = r.splitChar.slice(0, 3);
+    ['splitIndex', 'rangeStart', 'rangeLength'].forEach(function (k) { var n = parseInt(r[k], 10); if (isFinite(n) && n >= 0 && n < 10000) out.rules[k] = n; });
+    return out;
+  }
+  function sanitizeList(list) {
+    if (!Array.isArray(list)) return [];
+    var seen = {};
+    return list.filter(function (x) { return x && (typeof x.code === 'string' || typeof x.code === 'number'); })
+      .map(function (x) { return { code: clean(x.code).slice(0, 512), label: clean(x.label || '').slice(0, 200) }; })
+      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; });
+  }
+
+  // リストの状況（済/未）を CSV に
+  function listToCSV(list, checked) {
+    var rows = [['状態', 'コード', '名前', '確認日時']];
+    list.forEach(function (x) { var t = checked[x.code]; rows.push([t ? '済' : '未', x.code, x.label || '', t ? fmtTime(t) : '']); });
+    return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  var api = {
+    DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
+    normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
+    toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
+    gs1Valid: gs1Valid, acceptResult: acceptResult, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
+    FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART,
+    RESULT_LABEL: RESULT_LABEL, MODE_LABEL: MODE_LABEL
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ScanCore = api;
+})(typeof window !== 'undefined' ? window : this);
