@@ -32,6 +32,13 @@ node tools/build.mjs node_modules/zxing-wasm
 node tests/core.test.cjs
 DEPS=. node tests/decode.test.mjs
 DEPS=. node tests/ui.test.cjs
+DEPS=. node tests/install.test.cjs
 ```
 
 読み取りには [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)（MIT / Apache-2.0）を使っています。
+
+## スマホに入れる・人に送る
+- 画面右上の「入れる・送る」から、ホーム画面への追加と、リンクの送信ができます。
+- 「リンクと案内をコピー」を押して、LINEのトークに貼り付けて送れます。リンクの末尾の `?openExternalBrowser=1` は、LINEの中ではなくSafari・Chromeで開くためのLINE公式の印です（[LINE Developers](https://developers.line.biz/ja/docs/line-login/using-line-url-scheme/)）。
+- Android：Chromeで開き、上に出る「追加する」か、右上の︙→「ホーム画面に追加」（または「アプリをインストール」）。
+- iPhone：Safariで開き、共有ボタン→「ホーム画面に追加」。

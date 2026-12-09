@@ -1,6 +1,8 @@
 {
+  "id": "./",
   "name": "コード照合スキャナー",
   "short_name": "照合スキャナー",
+  "description": "QRコード・JANコードを読み取って照合するアプリ",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -8,8 +10,11 @@
   "background_color": "#111318",
   "theme_color": "#111318",
   "lang": "ja",
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

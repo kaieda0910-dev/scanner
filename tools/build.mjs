@@ -30,12 +30,13 @@ fs.writeFileSync(path.join(root, 'sw.js'), fs.readFileSync(path.join(root, 'src/
 fs.copyFileSync(path.join(root, 'src/manifest.webmanifest'), path.join(root, 'manifest.webmanifest'));
 
 // アイコン（PNG）を作る: 濃い背景にバーコード風の縞と緑のチェック
-function png(size) {
+function png(size, scale = 1) {
+  // scale<1: 中身を中央に寄せる（maskable用の安全域に収める）
   const px = Buffer.alloc(size * size * 4);
   const set = (x, y, r, g, b) => { const i = (y * size + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; };
   const bars = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = x / size, v = y / size;
+    const u = 0.5 + (x / size - 0.5) / scale, v = 0.5 + (y / size - 0.5) / scale;
     let c = [0x11, 0x13, 0x18];
     if (u > 0.18 && u < 0.82 && v > 0.2 && v < 0.62) {
       const k = Math.floor((u - 0.18) / 0.64 * bars.length);
@@ -56,5 +57,7 @@ function png(size) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 fs.writeFileSync(path.join(root, 'icon-180.png'), png(180));
+fs.writeFileSync(path.join(root, 'icon-192.png'), png(192));
 fs.writeFileSync(path.join(root, 'icon-512.png'), png(512));
+fs.writeFileSync(path.join(root, 'icon-maskable-512.png'), png(512, 0.78));
 console.log('built', version, (fs.statSync(path.join(root, 'index.html')).size / 1024).toFixed(0) + 'KB');

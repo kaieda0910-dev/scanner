@@ -2,7 +2,7 @@
  * ネットにつながれば最新を使い、3秒以内に返事がなければ保存分で開く。 */
 const PREFIX = 'code-scanner-';
 const CACHE = PREFIX + '__VERSION__';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)

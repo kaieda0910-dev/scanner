@@ -120,6 +120,12 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#000;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90%}
 #toast.show{opacity:1}
 .hidden{display:none!important}
+#topBar{display:flex;align-items:center;gap:8px;margin:0 10px 6px;padding:8px 10px;border-radius:12px;background:#3a2f0b;border:1px solid #8a6d1a;font-size:13px;line-height:1.5}
+#topBar span{flex:1}
+#topBar button{flex-shrink:0;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;min-height:44px;background:var(--accent);color:#fff;border:0}
+#topBar #topBarClose{background:transparent;color:var(--dim);padding:10px;min-width:44px}
+#topBar.hidden{display:none!important}
+#sendText{min-height:150px;font-family:inherit;font-size:13px}
 #haptic{position:absolute;left:-9999px}
 @media (max-height:600px){ #result .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} }
 @media (max-height:700px){ #cam{height:24dvh;min-height:120px} .counts.today{display:none} .slot{padding:6px 8px} #panel{flex-shrink:1;min-height:0} .counts{gap:4px;margin-top:4px} .counts div{padding:4px 6px} #result .head{font-size:26px} .counts b{font-size:17px} }
@@ -128,9 +134,11 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 <body>
 <header>
   <h1>コード照合スキャナー</h1>
+  <button class="icon-btn" id="btnSend" title="入れる・送る">入れる・送る</button>
   <button class="icon-btn" id="btnList" title="リスト">リスト</button>
   <button class="icon-btn" id="btnSettings" title="設定">設定</button>
 </header>
+<div id="topBar" class="hidden"><span id="topBarText"></span><button id="topBarBtn"></button><button id="topBarClose" class="hidden" aria-label="閉じる">×</button></div>
 <nav class="modes" id="modes">
   <button data-mode="pair">2点照合</button>
   <button data-mode="master">マスター照合</button>
@@ -168,6 +176,18 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
   <div class="histhead" id="histHead"><span id="histTitle">履歴</span><div class="acts"><label class="btnlike" for="photo">写真</label><button id="btnManual">手入力</button><button id="btnShare">CSVで共有</button></div></div>
   <div id="hist"></div>
 </main>
+
+<!-- スマホに入れる・人に送る -->
+<div class="sheet" id="sheetSend"><div class="box">
+  <h2>スマホに入れる・人に送る <button class="icon-btn" data-close>閉じる</button></h2>
+  <h3>このスマホのホーム画面に入れる</h3>
+  <div class="btns"><button class="pri" id="btnInstall">ホーム画面に追加</button></div>
+  <p class="note" id="installNote"></p>
+  <h3>ほかの人に送る（LINEなど）</h3>
+  <div class="btns"><button class="pri" id="btnCopyLink">リンクと案内をコピー</button><button id="btnShareLink">共有メニューで送る</button></div>
+  <p class="note">コピーしたら、LINEのトークに貼り付けて送ってください。受け取った人がリンクを押すと、LINEの中ではなくSafariやChromeで開きます。送る文（このまま使えます）：</p>
+  <textarea id="sendText" readonly></textarea>
+</div></div>
 
 <!-- 設定 -->
 <div class="sheet" id="sheetSettings"><div class="box">
