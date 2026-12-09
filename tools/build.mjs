@@ -1,4 +1,5 @@
 // 使い方: node tools/build.mjs <zxing-wasm のフォルダ>
+// 試作版: PREVIEW=1 node tools/build.mjs ... → preview/ に作る（本番とデータ・保存分を分ける）
 // src/ から公開用の index.html などを作る。読み取り部品（zxing-wasm）は index.html に埋め込むので、
 // index.html 1つだけをアップロードしても動く。
 import fs from 'node:fs';
@@ -7,27 +8,37 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PREVIEW = !!process.env.PREVIEW;
+const out = PREVIEW ? path.join(root, 'preview') : root;
+fs.mkdirSync(out, { recursive: true });
+// 試作版は、同じサイトの本番と保存データ（localStorage）・オフライン保存（Cache）が混ざらないよう名前を変える
+const pv = (s) => !PREVIEW ? s : s
+  .split("'cs_settings_v2'").join("'csp_settings_v2'").split("'cs_state_v2'").join("'csp_state_v2'").split("'cs_history_v2'").join("'csp_history_v2'")
+  .split("const PREFIX = 'code-scanner-';").join("const PREFIX = 'cs-preview-';")
+  .split('"name": "コード照合スキャナー"').join('"name": "コード照合スキャナー（試作）"').split('"short_name": "照合スキャナー"').join('"short_name": "照合試作"')
+  .split('content="照合スキャナー"').join('content="照合試作"').split('<title>コード照合スキャナー</title>').join('<title>コード照合スキャナー（試作）</title>')
+  .split("var APP_LABEL = 'V2';").join("var APP_LABEL = '試作';");
 const zx = process.argv[2] || path.join(root, 'node_modules', 'zxing-wasm');
 const pkg = JSON.parse(fs.readFileSync(path.join(zx, 'package.json'), 'utf8'));
 const iife = fs.readFileSync(path.join(zx, 'dist/iife/reader/index.js'), 'utf8');
 const wasm = fs.readFileSync(path.join(zx, 'dist/reader/zxing_reader.wasm'));
 const core = fs.readFileSync(path.join(root, 'src/core.js'), 'utf8');
-const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const app = pv(fs.readFileSync(path.join(root, 'src/app.js'), 'utf8'));
 import crypto from 'node:crypto';
 const d = new Date();
 const hash = crypto.createHash('sha256').update(core + app + fs.readFileSync(path.join(root, 'src/app.html')) + fs.readFileSync(path.join(root, 'src/sw.js')) + pkg.version).digest('hex').slice(0, 6);
 const version = process.env.APP_VERSION || `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}-${hash}`;
 
-let html = fs.readFileSync(path.join(root, 'src/app.html'), 'utf8');
+let html = pv(fs.readFileSync(path.join(root, 'src/app.html'), 'utf8'));
 const put = (s, key, val) => { if (!s.includes(key)) throw new Error('missing ' + key); return s.split(key).join(val); };
 html = put(html, '/*__ZXING_IIFE__*/', `/* zxing-wasm ${pkg.version} (MIT / Apache-2.0) https://github.com/Sec-ant/zxing-wasm */\n` + iife.replace(/<\/script/gi, '<\\/script'));
 html = put(html, '/*__CORE__*/', core);
 html = put(html, '/*__APP__*/', app);
 html = put(html, '__WASM_B64__', wasm.toString('base64'));
 html = html.split('__VERSION__').join(version);
-fs.writeFileSync(path.join(root, 'index.html'), html);
-fs.writeFileSync(path.join(root, 'sw.js'), fs.readFileSync(path.join(root, 'src/sw.js'), 'utf8').replace('__VERSION__', version));
-fs.copyFileSync(path.join(root, 'src/manifest.webmanifest'), path.join(root, 'manifest.webmanifest'));
+fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.writeFileSync(path.join(out, 'sw.js'), pv(fs.readFileSync(path.join(root, 'src/sw.js'), 'utf8')).replace('__VERSION__', version));
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), pv(fs.readFileSync(path.join(root, 'src/manifest.webmanifest'), 'utf8')));
 
 // アイコン（PNG）を作る: 濃い背景にバーコード風の縞と緑のチェック
 function png(size, scale = 1) {
@@ -56,8 +67,8 @@ function png(size, scale = 1) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 6;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
-fs.writeFileSync(path.join(root, 'icon-180.png'), png(180));
-fs.writeFileSync(path.join(root, 'icon-192.png'), png(192));
-fs.writeFileSync(path.join(root, 'icon-512.png'), png(512));
-fs.writeFileSync(path.join(root, 'icon-maskable-512.png'), png(512, 0.78));
-console.log('built', version, (fs.statSync(path.join(root, 'index.html')).size / 1024).toFixed(0) + 'KB');
+fs.writeFileSync(path.join(out, 'icon-180.png'), png(180));
+fs.writeFileSync(path.join(out, 'icon-192.png'), png(192));
+fs.writeFileSync(path.join(out, 'icon-512.png'), png(512));
+fs.writeFileSync(path.join(out, 'icon-maskable-512.png'), png(512, 0.78));
+console.log('built', version, (PREVIEW ? 'preview ' : '') + (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0) + 'KB');

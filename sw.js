@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにするための仕組み（Service Worker）
  * ネットにつながれば最新を使い、3秒以内に返事がなければ保存分で開く。 */
 const PREFIX = 'code-scanner-';
-const CACHE = PREFIX + '2026.12.9-c8589e';
+const CACHE = PREFIX + '2026.12.9-9d61bc';
 const FILES = ['./', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -21,11 +21,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   const scope = new URL(self.registration.scope);
   if (!url.pathname.startsWith(scope.pathname)) return;
+  // 試作版（preview/）は別のアプリとして扱い、ここでは保存しない
+  if (url.pathname.startsWith(scope.pathname + 'preview/')) return;
   const fromNet = fetch(req).then((res) => {
     // 転送されたもの・エラーは保存しない
     if (res && res.ok && !res.redirected && res.type === 'basic') {
-      // ページは1つだけ保存（?openExternalBrowser=1 などの付いた形ごとに増やさない）
-      const key = req.mode === 'navigate' ? './' : (url.search ? url.origin + url.pathname : req);
+      // ?openExternalBrowser=1 などの付いた形ごとに増やさない
+      const key = url.search ? url.origin + url.pathname : req;
       const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
     }
     return res;
