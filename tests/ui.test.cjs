@@ -167,7 +167,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(st.list.length === 2 && st.mode === 'read', '状態がブラウザに保存');
   await sleep(500); ok(JSON.parse(w.localStorage.getItem('cs_history_v2')).length === A.history.length, '履歴は少し後にまとめて保存');
   manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない');
-  ok($('verTag').textContent === 'v4', '版の番号を表示: ' + $('verTag').textContent);
+  ok($('verTag').textContent === 'v5', '版の番号を表示: ' + $('verTag').textContent);
   ok(!$('btnSettings').closest('header') && $('btnMenu').closest('header'), '上は三本線メニューだけ');
   $('btnMenu').click(); ok($('sheetMenu').classList.contains('open'), 'メニューが開く');
   $('btnHist').click(); ok($('sheetHist').classList.contains('open') && !$('sheetMenu').classList.contains('open') && $('hist').querySelectorAll('.h').length > 0, '履歴はメニューから開く');
@@ -175,7 +175,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(!$('hist').closest('main'), '履歴は通常の画面に出さない');
   ok($('toolMenu').classList.contains('hidden') && $('btnPause').closest('#toolMenu'), '一時停止などは「…」の中');
   $('btnTools').click(); ok(!$('toolMenu').classList.contains('hidden'), '「…」で開く'); $('btnTools').click(); ok($('toolMenu').classList.contains('hidden'), 'もう一度で閉じる');
-  ok($('appTitle').textContent === '読み取り' && $('btnList').classList.contains('hidden'), '上の名前は今のモード・リスト編集はリスト照合のときだけ');
+  ok($('appTitle').textContent === '記録のみ' && $('btnList').classList.contains('hidden'), '上の名前は今のモード・リスト編集はリスト照合のときだけ');
   d.querySelector('[data-mode=list]').click(); ok($('appTitle').textContent === 'リスト照合' && !$('btnList').classList.contains('hidden'), 'リスト照合ではリスト編集を出す');
   // 壊れた保存データで起動しても動く
   const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'https://kaieda0910-dev.github.io/scanner/', pretendToBeVisual: true,

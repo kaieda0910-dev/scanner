@@ -293,7 +293,26 @@
     return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
   }
 
+  // 読んだ文字が http/https のリンクなら、開く前に見せる情報を作る（それ以外は null）
+  function linkInfo(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(t) || t.length > 2048) return null;
+    var u; try { u = new URL(t); } catch (e) { return null; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    var host = u.hostname.toLowerCase();
+    if (!host) return null;
+    var warn = [];
+    if (u.username || u.password) warn.push('URLに「@」が入っています。見た目と違う行き先へ誘う手口のことがあります');
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[') warn.push('名前ではなく番号（IPアドレス）の行き先です');
+    if (/(^|\.)xn--/.test(host)) warn.push('英字以外の文字を使った行き先です。よく似た見た目の偽物に気をつけてください');
+    if (u.protocol === 'http:') warn.push('暗号化されていない接続です');
+    if (u.port) warn.push('通常と違う番号（ポート' + u.port + '）を使います');
+    // 通信の中身は送らない。開くのはこの href だけ（URL が組み立て直したもの）
+    return { href: u.href, host: host, secure: u.protocol === 'https:', warn: warn };
+  }
+
   var api = {
+    linkInfo: linkInfo,
     DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
     normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
     toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,

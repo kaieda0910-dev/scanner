@@ -24,4 +24,7 @@ t.frame([{ text: 'H' }], 1100); ok(t.pending(1150) && !t.pending(1500), 'まだ�
 const csv = C.toCSV([{ t: 0, mode: 'read', result: 'READ', value: '4901234567894' }, { t: 0, mode: 'read', result: 'READ', value: '＝SUM(A1)' }]);
 ok(csv.includes('=""4901234567894""') && csv.includes("'＝SUM"), 'CSV: JANはExcelで桁が崩れない形・全角の式も無効化');
 ok(C.sanitizeList(Array.from({ length: 6000 }, (_, i) => ({ code: 'X' + i }))).length === C.LIST_MAX, '読み込むリストは上限まで');
+ok(C.linkInfo('https://Example.com/a?b=1').host === 'example.com' && !C.linkInfo('https://example.com/').warn.length, 'リンク: httpsの普通の行き先は注意なし');
+ok(C.linkInfo('javascript:alert(1)') === null && C.linkInfo('data:text/html,x') === null && C.linkInfo('4901234567894') === null && C.linkInfo('https://a b.com') === null, 'リンク: http/https以外や空白入りは開かない');
+ok(C.linkInfo('https://user@evil.example').warn.length && C.linkInfo('http://192.168.0.1/').warn.length >= 2 && C.linkInfo('https://xn--pple-43d.com').warn.length, 'リンク: @入り・IP・http・似た文字は注意を出す');
 console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);

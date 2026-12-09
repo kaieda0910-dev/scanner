@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   let vis = 'visible';
   const gum = []; let autoResolve = false; // getUserMedia の呼び出し（手で返すか、すぐ返すか）
   const mkStream = () => {
-    const track = { stop() {}, addEventListener() {}, getCapabilities: () => ({ zoom: { min: 1, max: 3 }, torch: true }),
+    const track = { readyState: 'live', enabled: true, stop() { this.readyState = 'ended'; }, addEventListener() {}, getCapabilities: () => ({ zoom: { min: 1, max: 3 }, torch: true }),
       getSettings: () => ({ deviceId: 'cam1' }), applyConstraints: () => Promise.resolve() };
     return { getTracks: () => [track], getVideoTracks: () => [track] };
   };
@@ -43,7 +43,30 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   let calls = 0; const orig = w.navigator.mediaDevices.getUserMedia;
   w.navigator.mediaDevices.getUserMedia = (c) => { calls++; return orig(c); };
   setVis('hidden'); setVis('visible'); w.dispatchEvent(Object.assign(new w.Event('pageshow'), { persisted: true })); await sleep(100);
-  ok(calls === 1 && camRunning(), '戻ったときカメラを1回だけ起動: ' + calls);
+  ok(calls === 0 && camRunning(), '戻ったときは同じカメラを使い続ける（開き直さない＝許可を聞かれにくい）: ' + calls);
+
+  // 2b) 使い方: 初めて開いたモードで1回だけ出る・メニューからいつでも見られる
+  d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+  d.querySelector('[data-mode=read]').click();
+  ok($('sheetHelp').classList.contains('open') && /記録のみ/.test($('helpBody').textContent), '初めてのモードで使い方を出す');
+  d.querySelector('#helpOkRow [data-close]').click();
+  d.querySelector('[data-mode=pair]').click(); d.querySelector('[data-mode=read]').click();
+  ok(!$('sheetHelp').classList.contains('open'), '2回目は出さない');
+  $('btnMenu').click(); $('btnHelp').click();
+  ok($('sheetHelp').classList.contains('open') && $('helpBody').querySelectorAll('.help').length === 4, 'メニューの使い方は4つのモードを全部');
+  d.querySelector('#sheetHelp [data-close]').click(); d.querySelector('[data-mode=pair]').click();
+  d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+
+  // 2c) 記録のみでURLを読んだら、記録してから行き先を見せて聞く（勝手に開かない）
+  d.querySelector('[data-mode=read]').click(); d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+  const nh = w.__app.history.length;
+  w.__app.onCode('https://example.com/x?id=1', 'QRCode');
+  ok(w.__app.history.length === nh + 1 && $('sheetLink').classList.contains('open') && $('linkHost').textContent === 'example.com', 'URLは記録してから「開きますか？」と行き先を見せる');
+  d.querySelector('#sheetLink [data-close]').click();
+  ok(!$('btnResLink').classList.contains('hidden'), '閉じても「リンクを開く」で後から開ける');
+  w.__app.onCode('javascript:alert(1)', 'QRCode');
+  ok(!$('sheetLink').classList.contains('open') && $('btnResLink').classList.contains('hidden'), 'http/https以外は開くボタンを出さない');
+  d.querySelector('[data-mode=pair]').click(); d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
 
   // 3) NGで止まっている間にカメラが起動し直しても、NGの表示と「確認して次へ」を消さない
   const manual = (v) => { $('manualInput').value = v; $('manual').dispatchEvent(new w.Event('submit', { cancelable: true })); };
