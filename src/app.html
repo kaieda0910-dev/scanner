@@ -19,10 +19,10 @@
 /* v5: カメラを画面いっぱいに。操作は浮いた半透明の板に（今のiPhoneの見た目）。角の丸みは外から内へそろえる */
 :root{color-scheme:light dark;--okbg:#2bb24c;--ngbg:#ff3b30;--okText:#248a3d;--warnText:#c93400;--ngText:#d70015;--bg:#f2f2f7;--panel:#fff;--panel2:#e9e9ee;--line:rgba(60,60,67,.14);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9f0a;--accent:#007aff;--shadow:none;
   --glass:rgba(30,30,34,.5);--glassLine:rgba(255,255,255,.18);--sheetGlass:rgba(242,242,247,.86);
-  --round:"SF Pro Rounded",ui-rounded,-apple-system,"Hiragino Sans",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1)}
+  --maru:"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","ヒラギノ丸ゴ ProN W4","ヒラギノ丸ゴ Pro W4","Hiragino Sans",system-ui,"Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo",sans-serif;--round:ui-rounded,"SF Pro Rounded",var(--maru);--mono:ui-monospace,"SF Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1)}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--panel:rgba(118,118,128,.2);--panel2:rgba(118,118,128,.28);--line:rgba(84,84,88,.5);--text:#fff;--dim:rgba(235,235,245,.6);--ok:#30d158;--ng:#ff453a;--accent:#0a84ff;--okText:#30d158;--warnText:#ff9f0a;--ngText:#ff453a;--sheetGlass:rgba(28,28,30,.82)}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",system-ui,sans-serif;height:100%;-webkit-font-smoothing:antialiased;font-feature-settings:"palt";letter-spacing:0}
+html,body{background:#000;color:#fff;font-family:var(--round);height:100%;-webkit-font-smoothing:antialiased;font-feature-settings:"palt";letter-spacing:0}
 body{position:relative;height:100dvh;overflow:hidden;overscroll-behavior:none}
 button,select,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .12s ease,background-color .2s,color .2s,opacity .2s}

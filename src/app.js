@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 var APP_VERSION = '__VERSION__';
-var APP_LABEL = 'v5'; // 利用者に見せる版の名前
+var APP_LABEL = 'v6'; // 利用者に見せる版の名前
 var WASM_B64 = '__WASM_B64__';
 var C = window.ScanCore;
 var $ = function(id){ return document.getElementById(id); };

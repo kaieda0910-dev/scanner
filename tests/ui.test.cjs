@@ -167,7 +167,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(st.list.length === 2 && st.mode === 'read', '状態がブラウザに保存');
   await sleep(500); ok(JSON.parse(w.localStorage.getItem('cs_history_v2')).length === A.history.length, '履歴は少し後にまとめて保存');
   manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない');
-  ok($('verTag').textContent === 'v5', '版の番号を表示: ' + $('verTag').textContent);
+  ok($('verTag').textContent === 'v6', '版の番号を表示: ' + $('verTag').textContent);
   ok(!$('btnSettings').closest('header') && $('btnMenu').closest('header'), '上は三本線メニューだけ');
   $('btnMenu').click(); ok($('sheetMenu').classList.contains('open'), 'メニューが開く');
   $('btnHist').click(); ok($('sheetHist').classList.contains('open') && !$('sheetMenu').classList.contains('open') && $('hist').querySelectorAll('.h').length > 0, '履歴はメニューから開く');
