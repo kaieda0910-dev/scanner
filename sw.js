@@ -1,8 +1,8 @@
 /* オフラインでも開けるようにするための仕組み（Service Worker）
  * ネットにつながれば最新を使い、3秒以内に返事がなければ保存分で開く。 */
 const PREFIX = 'code-scanner-';
-const CACHE = PREFIX + '2026.12.9-6f3f27';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+const CACHE = PREFIX + '2026.12.9-ea096c';
+const FILES = ['./', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -26,12 +26,14 @@ self.addEventListener('fetch', (e) => {
   const fromNet = fetch(req).then((res) => {
     // 転送されたもの・エラーは保存しない
     if (res && res.ok && !res.redirected && res.type === 'basic') {
-      const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      // ?openExternalBrowser=1 などの付いた形ごとに増やさない
+      const key = url.search ? url.origin + url.pathname : req;
+      const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
     }
     return res;
   });
   const fromCache = () => caches.match(req, { ignoreSearch: true })
-    .then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
+    .then((r) => r || (req.mode === 'navigate' ? caches.match('./') : undefined));
   e.respondWith(new Promise((resolve) => {
     let done = false;
     const finish = (r) => { if (!done && r) { done = true; resolve(r); } };

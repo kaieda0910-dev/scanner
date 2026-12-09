@@ -25,7 +25,8 @@
   // 改行やタブ、制御文字（GS など）を取り除く
   function clean(raw) {
     // GS1・業界ラベルの区切り記号（GS/RS/FS）は | にして、区切り文字で分けられるようにする
-    return String(raw == null ? '' : raw).replace(/[\u001c-\u001e]/g, '|').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    // 見えない文字・文字の向きを変える文字は消す（見た目と中身がずれないように）
+    return String(raw == null ? '' : raw).replace(/[\u001c-\u001e]/g, '|').replace(/[\u0000-\u001f\u007f-\u009f­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, '').trim();
   }
 
   function unescapeSplit(ch) {
@@ -176,7 +177,9 @@
   function csvCell(v) {
     var s = String(v == null ? '' : v);
     // 先頭が = + - @ のセルは表計算で式扱いされるので ' を付ける
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = "'" + s;
+    // 長い数字（JANなど）や先頭0の数字は、Excelで数値に変わって桁が崩れないよう文字として渡す
+    else if (/^\d{12,}$|^0\d+$/.test(s)) s = '="' + s + '"';
     if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -189,7 +192,7 @@
   }
 
   var RESULT_LABEL = { OK: 'OK', NG: 'NG', READ: '読取', DUP: '重複', DONE: '済', INFO: '登録' };
-  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '読取のみ' };
+  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '記録のみ' };
 
   function toCSV(history) {
     var rows = [['日時', 'モード', '結果', '読み取った値', '比較した相手', 'コード種類', 'メモ']];
@@ -280,7 +283,8 @@
     var seen = Object.create(null);
     return list.filter(function (x) { return x && (typeof x.code === 'string' || typeof x.code === 'number'); })
       .map(function (x) { return { code: clean(x.code).slice(0, 512), label: clean(x.label || '').slice(0, 200) }; })
-      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; });
+      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; })
+      .slice(0, LIST_MAX);
   }
 
   // リストの状況（済/未）を CSV に
@@ -290,7 +294,32 @@
     return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
   }
 
+  // 読んだ文字が http/https のリンクなら、開く前に見せる情報を作る（それ以外は null）
+  function linkInfo(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(t) || t.length > 2048) return null;
+    var u; try { u = new URL(t); } catch (e) { return null; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    var host = u.hostname.toLowerCase().replace(/\.$/, ''); // 末尾の「.」で本当の行き先を隠す手口を防ぐ
+    if (!host) return null;
+    var warn = [];
+    if (u.username || u.password) warn.push('URLに「@」が入っています。見た目と違う行き先へ誘う手口のことがあります');
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[') warn.push('名前ではなく番号（IPアドレス）の行き先です');
+    if (/(^|\.)xn--/.test(host)) warn.push('英字以外の文字を使った行き先です。よく似た見た目の偽物に気をつけてください');
+    if (u.protocol === 'http:') warn.push('暗号化されていない接続です');
+    if (u.port) warn.push('通常と違う番号（ポート' + u.port + '）を使います');
+    if (/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host === 'localhost' || /\.(local|lan|internal|home\.arpa)$/.test(host) || (host.indexOf('.') < 0 && host.charAt(0) !== '[')) warn.push('社内や機器のアドレスです。心当たりがなければ開かないでください');
+    // 本当の行き先（登録されたドメイン）。「nifco.co.jp.example.ru」は example.ru
+    var L = host.split('.'), ip = /^[\d.]+$/.test(host) || host.charAt(0) === '[';
+    var n = (L.length > 2 && L[L.length - 1].length === 2 && /^(co|or|ne|ac|go|ed|lg|gr|ad|com|net|org|gov|edu)$/.test(L[L.length - 2])) ? 3 : 2;
+    var site = ip ? host : L.slice(-n).join('.');
+    if (!ip && L.length - n >= 2) warn.push('本当の行き先は「' + site + '」です。前の部分は別の会社名に見せかけていることがあります');
+    // 通信の中身は送らない。開くのはこの href だけ（URL が組み立て直したもの）
+    return { href: u.href, host: host, site: site, secure: u.protocol === 'https:', warn: warn };
+  }
+
   var api = {
+    linkInfo: linkInfo,
     DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
     normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
     toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,

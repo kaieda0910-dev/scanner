@@ -16,9 +16,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       w.TextDecoder = TextDecoder; w.TextEncoder = TextEncoder; } });
   const w = dom.window, d = w.document, $ = (id) => d.getElementById(id);
   const errs = []; w.addEventListener('error', (e) => errs.push(e.message));
-  for (let i = 0; i < 100 && !/ください|照合|記録/.test($('resHead').textContent); i++) await sleep(100);
+  for (let i = 0; i < 100 && !/ください|照合|記録|スキャン/.test($('resHead').textContent); i++) await sleep(100);
   ok(errs.length === 0, 'スクリプトエラーなし ' + errs.join(' | '));
-  ok(/1つ目を読み取って/.test($('resHead').textContent), '起動後: ' + $('resHead').textContent);
+  ok(/^1をスキャン/.test($('resHead').textContent), '起動後: ' + $('resHead').textContent);
   ok(!$('camMsg').classList.contains('hidden'), 'カメラが使えない環境でメッセージ: ' + $('camMsgText').textContent);
   const A = w.__app;
   const manual = (v) => { $('manualInput').value = v; $('manual').dispatchEvent(new w.Event('submit', { cancelable: true })); };
@@ -27,8 +27,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok($('manual').classList.contains('hidden'), '手入力欄は最初は閉じている'); $('btnManual').click();
   ok(!$('manual').classList.contains('hidden'), '手入力ボタンで開く');
   // 2点照合
-  manual('A-123'); ok(/2つ目/.test($('resHead').textContent), '2点: 1つ目のあと');
-  manual('a123'); ok(cls().startsWith('ok') && /^○/.test($('resHead').textContent), '2点: 空白/大小無視でOK（○表示）');
+  manual('A-123'); ok(/^2をスキャン/.test($('resHead').textContent), '2点: 1つ目のあと');
+  manual('a123'); ok(cls().startsWith('ok') && $('resHead').textContent === 'OK' && $('resHead').classList.contains('big'), '2点: 空白/大小無視でOK（大きなOK表示）');
   manual('A-123'); manual('A-124'); ok(cls().includes('ng') && cls().includes('hold'), '2点: NGで停止');
   manual('X'); ok(A.history[0].value === 'A-124', 'NG停止中は手入力も受け付けない');
   d.querySelector('[data-mode=master]').click(); ok(A.state.mode === 'pair', 'NG停止中はモードを変えられない');
@@ -99,7 +99,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   d.querySelector('[data-mode=pair]').click(); await sleep(500);
   await framePos([['4901234567894', 'EAN13', pos(30, 100)], ['QR-AAA', 'QRCode', pos(200, 100)]], 7);
   ok(A.pairA && A.pairA.value === 'QR-AAA', '2点: 枠に2コード→中央に近い方を1つ目に');
-  await frame([['QR-AAA', 'QRCode'], ['4901234567894', 'EAN13']], 12); ok(A.pairA && /2つ目/.test($('resHead').textContent), '2点: 写り続けた1つ目のラベルは2つ目にしない');
+  await frame([['QR-AAA', 'QRCode'], ['4901234567894', 'EAN13']], 12); ok(A.pairA && /^2をスキャン/.test($('resHead').textContent), '2点: 写り続けた1つ目のラベルは2つ目にしない');
   await empty();
   await frame([['4901234567894', 'EAN13'], ['QR-AAA', 'QRCode']], 6); ok(cls().startsWith('ok'), '2点: 同じ値の2つ目（別のコードと一緒）→一致の方でOK');
   await sleep(1100); await empty();
@@ -125,7 +125,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   await framePos([['SIDE-A', 'QRCode', pos(200, 100)], ['SIDE-B', 'QRCode', pos(380, 100)]], 6);
   ok(A.pairA && A.pairA.value === 'SIDE-A', '2点: 並んだラベルの中央の方が1つ目');
   await frame([['SIDE-B', 'QRCode']], 30);
-  ok(!cls().includes('ng') && /いったん枠の外/.test($('hint').textContent), '2点: 1つ目と並んでいた2つ目は、同じラベルの別コードかもしれないので案内を出す');
+  ok(!cls().includes('ng') && /枠から出して/.test($('hint').textContent), '2点: 1つ目と並んでいた2つ目は、同じラベルの別コードかもしれないので案内を出す');
   await empty(); await frame([['SIDE-B', 'QRCode']], 12);
   ok(cls().includes('ng'), '2点: 2つ目を写し直せば読む');
   $('tapNote').click(); await empty();
@@ -152,6 +152,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(/済,P-1,/.test(w.ScanCore.listToCSV(A.state.list, A.state.checked)), 'リスト状況CSV');
   // リストの貼り付けは閉じても失われない
   $('btnList').click(); $('listText').value = 'Q-1\nQ-2'; d.querySelector('#sheetList [data-close]').click();
+  confirmAns = false; $('btnList').click(); $('listText').value = ''; d.querySelector('#sheetList [data-close]').click();
+  ok(A.state.list.length === 2, '閉じるだけでリストが空になるときは確かめる（いいえ→そのまま）'); confirmAns = true;
   ok(A.state.list.length === 2 && A.state.list[0].code === 'Q-1', '閉じるでもリストを保存');
   // 読取のみ
   d.querySelector('[data-mode=read]').click(); manual('R1'); manual('R2'); manual('R1');
@@ -165,6 +167,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(st.list.length === 2 && st.mode === 'read', '状態がブラウザに保存');
   await sleep(500); ok(JSON.parse(w.localStorage.getItem('cs_history_v2')).length === A.history.length, '履歴は少し後にまとめて保存');
   manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない');
+  ok($('verTag').textContent === 'v6', '版の番号を表示: ' + $('verTag').textContent);
+  ok(!$('btnSettings').closest('header') && $('btnMenu').closest('header'), '上は三本線メニューだけ');
+  $('btnMenu').click(); ok($('sheetMenu').classList.contains('open'), 'メニューが開く');
+  $('btnHist').click(); ok($('sheetHist').classList.contains('open') && !$('sheetMenu').classList.contains('open') && $('hist').querySelectorAll('.h').length > 0, '履歴はメニューから開く');
+  d.querySelector('#sheetHist [data-close]').click();
+  ok(!$('hist').closest('main'), '履歴は通常の画面に出さない');
+  ok($('toolMenu').classList.contains('hidden') && $('btnPause').closest('#toolMenu'), '一時停止などは「…」の中');
+  $('btnTools').click(); ok(!$('toolMenu').classList.contains('hidden'), '「…」で開く'); $('btnTools').click(); ok($('toolMenu').classList.contains('hidden'), 'もう一度で閉じる');
+  ok($('appTitle').textContent === '記録のみ' && $('btnList').classList.contains('hidden'), '上の名前は今のモード・リスト編集はリスト照合のときだけ');
+  d.querySelector('[data-mode=list]').click(); ok($('appTitle').textContent === 'リスト照合' && !$('btnList').classList.contains('hidden'), 'リスト照合ではリスト編集を出す');
   // 壊れた保存データで起動しても動く
   const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'https://kaieda0910-dev.github.io/scanner/', pretendToBeVisual: true,
     virtualConsole: new jsdom.VirtualConsole(),
