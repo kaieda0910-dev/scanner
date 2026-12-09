@@ -25,7 +25,8 @@
   // 改行やタブ、制御文字（GS など）を取り除く
   function clean(raw) {
     // GS1・業界ラベルの区切り記号（GS/RS/FS）は | にして、区切り文字で分けられるようにする
-    return String(raw == null ? '' : raw).replace(/[\u001c-\u001e]/g, '|').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    // 見えない文字・文字の向きを変える文字は消す（見た目と中身がずれないように）
+    return String(raw == null ? '' : raw).replace(/[\u001c-\u001e]/g, '|').replace(/[\u0000-\u001f\u007f-\u009f­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, '').trim();
   }
 
   function unescapeSplit(ch) {
@@ -191,7 +192,7 @@
   }
 
   var RESULT_LABEL = { OK: 'OK', NG: 'NG', READ: '読取', DUP: '重複', DONE: '済', INFO: '登録' };
-  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '読取のみ' };
+  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '記録のみ' };
 
   function toCSV(history) {
     var rows = [['日時', 'モード', '結果', '読み取った値', '比較した相手', 'コード種類', 'メモ']];
@@ -307,8 +308,14 @@
     if (/(^|\.)xn--/.test(host)) warn.push('英字以外の文字を使った行き先です。よく似た見た目の偽物に気をつけてください');
     if (u.protocol === 'http:') warn.push('暗号化されていない接続です');
     if (u.port) warn.push('通常と違う番号（ポート' + u.port + '）を使います');
+    if (/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host === 'localhost' || /\.(local|lan|internal|home\.arpa)$/.test(host) || (host.indexOf('.') < 0 && host.charAt(0) !== '[')) warn.push('社内や機器のアドレスです。心当たりがなければ開かないでください');
+    // 本当の行き先（登録されたドメイン）。「nifco.co.jp.example.ru」は example.ru
+    var L = host.split('.'), ip = /^[\d.]+$/.test(host) || host.charAt(0) === '[';
+    var n = (L.length > 2 && L[L.length - 1].length === 2 && /^(co|or|ne|ac|go|ed|lg|gr|ad|com|net|org|gov|edu)$/.test(L[L.length - 2])) ? 3 : 2;
+    var site = ip ? host : L.slice(-n).join('.');
+    if (!ip && L.length - n >= 2) warn.push('本当の行き先は「' + site + '」です。前の部分は別の会社名に見せかけていることがあります');
     // 通信の中身は送らない。開くのはこの href だけ（URL が組み立て直したもの）
-    return { href: u.href, host: host, secure: u.protocol === 'https:', warn: warn };
+    return { href: u.href, host: host, site: site, secure: u.protocol === 'https:', warn: warn };
   }
 
   var api = {

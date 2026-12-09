@@ -125,7 +125,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   await framePos([['SIDE-A', 'QRCode', pos(200, 100)], ['SIDE-B', 'QRCode', pos(380, 100)]], 6);
   ok(A.pairA && A.pairA.value === 'SIDE-A', '2点: 並んだラベルの中央の方が1つ目');
   await frame([['SIDE-B', 'QRCode']], 30);
-  ok(!cls().includes('ng') && /いったん枠の外/.test($('hint').textContent), '2点: 1つ目と並んでいた2つ目は、同じラベルの別コードかもしれないので案内を出す');
+  ok(!cls().includes('ng') && /枠から出して/.test($('hint').textContent), '2点: 1つ目と並んでいた2つ目は、同じラベルの別コードかもしれないので案内を出す');
   await empty(); await frame([['SIDE-B', 'QRCode']], 12);
   ok(cls().includes('ng'), '2点: 2つ目を写し直せば読む');
   $('tapNote').click(); await empty();

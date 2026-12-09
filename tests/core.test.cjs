@@ -27,4 +27,9 @@ ok(C.sanitizeList(Array.from({ length: 6000 }, (_, i) => ({ code: 'X' + i }))).l
 ok(C.linkInfo('https://Example.com/a?b=1').host === 'example.com' && !C.linkInfo('https://example.com/').warn.length, 'リンク: httpsの普通の行き先は注意なし');
 ok(C.linkInfo('javascript:alert(1)') === null && C.linkInfo('data:text/html,x') === null && C.linkInfo('4901234567894') === null && C.linkInfo('https://a b.com') === null, 'リンク: http/https以外や空白入りは開かない');
 ok(C.linkInfo('https://user@evil.example').warn.length && C.linkInfo('http://192.168.0.1/').warn.length >= 2 && C.linkInfo('https://xn--pple-43d.com').warn.length, 'リンク: @入り・IP・http・似た文字は注意を出す');
+const ph = C.linkInfo('https://login.nifco.co.jp.evil.example/x');
+ok(ph.site === 'evil.example' && ph.warn.some(w => /本当の行き先/.test(w)), 'リンク: 会社名に見せかけたサブドメインは本当の行き先を出す');
+ok(C.linkInfo('https://www.example.co.jp/').site === 'example.co.jp' && !C.linkInfo('https://www.example.co.jp/').warn.length, 'リンク: www付きの普通の行き先は注意なし');
+ok(C.linkInfo('http://192.168.1.10/admin').warn.some(w => /社内/.test(w)) && C.linkInfo('http://printer/').warn.some(w => /社内/.test(w)), 'リンク: 社内・機器のアドレスは注意');
+ok(C.clean('AB\u202eC\u200bD\ufeff') === 'ABCD', '見えない文字・向きを変える文字は消す');
 console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);

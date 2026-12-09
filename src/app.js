@@ -26,11 +26,11 @@ function save(k, v){
   try{ localStorage.setItem(k, JSON.stringify(v)); return true; }
   catch(e){
     // 履歴の保存で容量いっぱいなら、古い履歴を半分消してもう一度（ほかの保存では履歴を消さない）
-    if (isQuota(e) && k === LS.hist && history.length > 50){
+    if (isQuota(e) && (k === LS.hist || k === LS.state) && history.length > 50){
       history.length = Math.floor(history.length / 2);
       try{ localStorage.setItem(LS.hist, JSON.stringify(history)); }catch(e2){}
       toast('保存容量がいっぱいなので、古い履歴を消しました');
-      try{ localStorage.setItem(k, JSON.stringify(history)); return true; }catch(e3){}
+      try{ localStorage.setItem(k, JSON.stringify(k === LS.hist ? history : v)); return true; }catch(e3){}
     }
     toast(k === LS.state ? 'リストが大きすぎて保存できませんでした。件数を減らしてください' : '保存できませんでした');
     return false;
@@ -279,6 +279,7 @@ function setMaster(v, how){
 
 /* ---------- 判定（1つの値） ---------- */
 function onCode(value, format, raw){
+  lastActive = Date.now();
   value = C.clean(value);
   if (!value || holding) return;
   var now = Date.now(), m = state.mode, rules = settings.rules;
@@ -346,20 +347,25 @@ function onCode(value, format, raw){
   else { setResult('info','読み取りました', value+(format?'  ['+fmtLabel(format)+']':'')); flash('info','読取',400); feedback('INFO'); }
   lastLink = C.linkInfo(value); $('btnResLink').classList.toggle('hidden', !lastLink);
   renderPanel(); busyUntil = now + 300;
-  if (lastLink && !dup && !sheetOpen()) askLink(lastLink);
+  if (lastLink && !dup && format && !sheetOpen()) askLink(lastLink); // 手入力・外付けリーダーは入力を止めないよう、ボタンだけ出す
 }
 /* リンク（URLのQR）: 記録してから、行き先を見せて開くか聞く */
-var lastLink = null, linkShown = null;
+var lastLink = null, linkShown = null, linkArmAt = 0;
 function askLink(li){
   linkShown = li;
-  $('linkHost').textContent = li.host;
+  $('linkHost').textContent = li.site || li.host;
+  $('linkSub').textContent = li.host !== li.site ? li.host : '';
   $('linkHref').textContent = li.href;
   $('linkWarn').innerHTML = li.warn.map(function(w){ return '<li>'+esc(w)+'</li>'; }).join('');
   $('linkWarn').classList.toggle('hidden', !li.warn.length);
-  $('btnLinkOpen').className = li.warn.length ? 'warnbtn' : 'pri';
+  // 注意があるときは「開かない」を目立たせる。出てすぐの誤タップでは開かない
+  $('btnLinkOpen').className = li.warn.length ? '' : 'pri';
+  $('btnLinkNo').className = li.warn.length ? 'pri' : '';
+  linkArmAt = Date.now() + 800;
   openSheet('sheetLink');
 }
 $('btnLinkOpen').onclick = function(){
+  if (Date.now() < linkArmAt) return;
   var li = linkShown; closeSheets(); if (!li) return;
   // noopener: 開いた先からこのアプリを操作させない。noreferrer: どこから来たかを送らない
   var a = document.createElement('a'); a.href = li.href; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -380,7 +386,7 @@ function releaseHold(){
   holding = false; clearFlash(); $('result').classList.remove('hold');
   // いま写っているコードは処理済みにする（枠から外すまで読み直さない）
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 500; idleMessage();
-  hint('次の品物へ（同じコードは一度枠の外へ）');
+  hint('次の品物へ');
   if (state.showManual) $('manualInput').focus(); // 外付けリーダーの入力を続けられるように
 }
 $('result').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
@@ -411,7 +417,7 @@ function onFrame(results, gen, w, h){
   var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   if (holding){
     // NGで止まっている間に、別の品物のコードを読んだらもう一度知らせる
-    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。「確認して次へ」を押してください'); }
+    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NG・確認して次へ'); }
     return;
   }
   if (m === 'pair' && pairA && !pairA.cleared){
@@ -424,10 +430,10 @@ function onFrame(results, gen, w, h){
       pairA.cleared = true; pairA.clearedAt = now; label = null;
       return;
     }
-    if (now - pairA.at > 2000 && fresh.length) hint('1をいったん枠の外に出してから、2を写してください');
+    if (now - pairA.at > 2000 && fresh.length) hint('1を外して、2を写す');
   }
   if (m === 'pair' && pairA && pairA.cleared && !fresh.length && present.length && now - pairA.clearedAt > 1500)
-    hint('2が読めないときは、いったん枠の外に出してから写してください');
+    hint('2を枠から出して写し直す');
   if (now < busyUntil || !fresh.length) return;
   var waited = now - fresh.reduce(function(a, p){ return Math.min(a, p.first); }, now);
   var settled = function(ms){ return waited >= SETTLE_MAX || (waited >= ms && !tracker.pending(now)); };
@@ -493,11 +499,19 @@ function decodeAll(input, invert, many){
     });
 }
 
+/* 下の板の高さを CSS に渡す（枠やボタンを板の上に置くため） */
+(function(){
+  var d = $('deck'); if (!d) return;
+  function setH(){ document.documentElement.style.setProperty('--deckH', d.offsetHeight + 'px'); }
+  setH(); if (window.ResizeObserver) new ResizeObserver(setH).observe(d); else window.addEventListener('resize', setH);
+})();
+
 /* ---------- カメラ ---------- */
 var video = $('video'), stream = null, track = null, loopId = 0, decoding = false, starting = 0, startToken = 0;
 var canvas = document.createElement('canvas'), ctx2d = canvas.getContext('2d', { willReadFrequently:true });
 var backCams = [], zoomLevels = [], torchOn = false, wakeLock = null, lastDecodeAt = 0, lastFoundAt = 0;
 var paused = false;
+var camLive = false; // 映像が出て読み取りが動いている（起動途中・エラー表示中は false）
 
 function camMsg(text, showBtn, label){
   $('camMsg').classList.toggle('hidden', !text);
@@ -527,7 +541,7 @@ function startCamera(){
     return video.play();
   }).then(function(r){
     if (r === 'stale' || token !== startToken) return;
-    starting = 0; needReload = false;
+    starting = 0; needReload = false; camLive = true;
     state.camOn = true; saveState();
     camMsg('', false); idleMessage();
     setupCamTools();
@@ -559,7 +573,7 @@ function stopCamera(keepFlag){
   loopId++;
   if (video.cancelVideoFrameCallback && rvfcHandle) { try{ video.cancelVideoFrameCallback(rvfcHandle); }catch(e){} }
   if (stream){ stream.getTracks().forEach(function(t){ t.stop(); }); }
-  stream = null; track = null; video.srcObject = null;
+  stream = null; track = null; video.srcObject = null; camLive = false;
   if (!keepFlag){ state.camOn = false; saveState(); }
   releaseWake();
 }
@@ -615,12 +629,19 @@ function showTools(on){
 $('btnTools').onclick = function(e){ e.stopPropagation(); unlockAudio(); showTools($('toolMenu').classList.contains('hidden')); };
 $('cam').addEventListener('click', function(e){ if (!$('camTools').contains(e.target)) showTools(false); });
 $('toolMenu').addEventListener('click', function(){ if (!$('toolMenu').classList.contains('hidden')) showTools(true); }, true); // ズームなどを続けて押す間は閉じない
-function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
+function setPaused(p){ paused = p;
+  if (track){ try{ track.enabled = !p; }catch(e){} } // 止めている間はカメラも休ませる（緑のランプも消える）
+  if (p) releaseWake(); else if (stream) requestWake();
+  lastActive = Date.now(); $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
 var needReload = false;
 $('btnStart').onclick = function(e){ e.stopPropagation(); if (needReload){ location.reload(); return; } unlockAudio(); startCamera(); };
 $('cam').addEventListener('click', function(){ unlockAudio(); }); // NGの解除は結果の欄だけ（うっかり解除を防ぐ）
 
 var rvfcHandle = 0, lastFrameAt = 0;
+// しばらく何も読まず触られないときはカメラを休ませる（電池・発熱・のぞき見の対策）
+var lastActive = Date.now(), IDLE_MS = 5*60*1000;
+document.addEventListener('pointerdown', function(){ lastActive = Date.now(); }, true);
+document.addEventListener('keydown', function(){ lastActive = Date.now(); }, true);
 function scheduleTick(id){
   if (id !== loopId) return;
   if (video.requestVideoFrameCallback) rvfcHandle = video.requestVideoFrameCallback(function(){ tick(id); });
@@ -629,6 +650,7 @@ function scheduleTick(id){
 function tick(id){
   if (id !== loopId) return;
   var now = Date.now(); lastFrameAt = now;
+  if (!paused && !holding && now - lastActive > IDLE_MS && document.visibilityState === 'visible'){ setPaused(true); hint('使っていないので休止中'); }
   // 何も映っていない間は少しゆっくり（電池の節約）
   var interval = now - lastFoundAt < 3000 ? 70 : 150;
   if (decoding || paused || sheetOpen() || video.readyState < 2 || document.visibilityState!=='visible' || now - lastDecodeAt < interval){
@@ -668,7 +690,8 @@ function releaseWake(){ if (wakeLock){ try{ wakeLock.release(); }catch(e){} wake
 /* 別のアプリから戻ったら自動でカメラを再開 */
 // カメラは止めずに一時的に切るだけにする。戻ったときに同じカメラを使い続けるので、
 // iPhoneで「カメラの使用を許可しますか」を何度も聞かれにくくなる（止めて開き直すと聞かれることがある）
-var hiddenAt = 0, KEEP_MS = 10*60*1000;
+var hiddenAt = 0, KEEP_MS = 5*60*1000;
+var IS_ANDROID = /Android/i.test(UA);
 var sleepTimer = 0;
 function sleepCamera(){
   loopId++; releaseWake(); hiddenAt = Date.now();
@@ -676,17 +699,19 @@ function sleepCamera(){
   if (track) { try{ track.enabled = false; }catch(e){} } // 緑のランプも消える
 }
 function wakeCamera(){
-  if (!stream || !track || track.readyState !== 'live' || Date.now() - hiddenAt > KEEP_MS) return false;
-  try{ track.enabled = true; }catch(e){ return false; }
+  if (!camLive || !stream || !track || track.readyState !== 'live' || Date.now() - hiddenAt > KEEP_MS) return false;
+  try{ track.enabled = !paused; }catch(e){ return false; }
+  lastActive = Date.now();
   var since = Date.now(), id = ++loopId;
   video.play().catch(function(){});
   scheduleTick(id); requestWake();
+  if (torchOn) applyCam({ torch:true }).catch(function(){ torchOn = false; $('btnTorch').classList.remove('on'); }); // iPhoneは離れるとライトが消える
   // 映像が戻ってこないときだけ、開き直す
-  setTimeout(function(){ if (id === loopId && stream && lastFrameAt < since && document.visibilityState === 'visible') startCamera(); }, 3500);
+  setTimeout(function(){ if (id === loopId && stream && !paused && lastFrameAt < since && document.visibilityState === 'visible') startCamera(); }, 3500);
   return true;
 }
 document.addEventListener('visibilitychange', function(){
-  if (document.visibilityState === 'hidden'){ startToken++; starting = 0; sleepCamera(); flushHist(); }
+  if (document.visibilityState === 'hidden'){ startToken++; starting = 0; if (IS_ANDROID) stopCamera(true); else sleepCamera(); flushHist(); } // Androidは開いたままだと他のカメラアプリが使えないことがある
   else { updateMute(); if (needReload) return; if (!wakeCamera()) startCamera(); } // 起動はいつも自動。初回の起動中に離れた場合も戻ったら始める
 });
 window.addEventListener('pageshow', function(e){ if (e.persisted && !stream && !needReload) startCamera(); });
@@ -700,13 +725,15 @@ function photoToImageData(file, maxSide){
         var k = Math.min(1, (maxSide || 2048) / Math.max(im.naturalWidth, im.naturalHeight));
         var c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth*k); c.height = Math.round(im.naturalHeight*k);
         var x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url); res(x.getImageData(0, 0, c.width, c.height));
+        URL.revokeObjectURL(url); var d = x.getImageData(0, 0, c.width, c.height); c.width = c.height = 0; res(d); // 画面の記憶を早く返す
       }catch(e){ URL.revokeObjectURL(url); rej(e); }
     };
     im.onerror = function(){ URL.revokeObjectURL(url); rej(new Error('画像を開けません')); };
     im.src = url;
   });
 }
+// 画像に直せなかったときは、小さいファイルだけそのまま読む（大きい写真は落ちることがある）
+function smallOnly(f){ return function(){ return f.size < 3e6 ? f : Promise.reject(new Error('大きすぎます')); }; }
 $('photo').addEventListener('change', function(){
   var f = this.files && this.files[0]; this.value = '';
   if ($('sheetMenu').classList.contains('open')) closeSheets();
@@ -714,7 +741,7 @@ $('photo').addEventListener('change', function(){
   unlockAudio();
   if (holding){ toast('NGを確認してから読み取ってください'); return; }
   setResult('info','写真を読み取り中…','');
-  photoToImageData(f).catch(function(){ return f; }).then(function(img){
+  photoToImageData(f).catch(smallOnly(f)).then(function(img){
     return decodeAll(img, true).then(function(rs){ return { rs:rs, w:img.width||0, h:img.height||0 }; });
   }).then(function(o){
     var r = o.w ? C.pickCenter(o.rs, o.w, o.h) : o.rs[0];
@@ -726,19 +753,25 @@ $('photo').addEventListener('change', function(){
 /* 写真1枚に写ったバーコードを全部リストに足す（紙の一覧など） */
 $('listPhoto').addEventListener('change', function(){
   var f = this.files && this.files[0]; this.value = ''; if (!f) return;
-  if ($('listText').value !== listTextShown) applyListText();
+  if ($('listText').value !== listTextShown){ if (!listLossOk()) return; applyListText(); }
   toast('写真を読み取り中…', 8000);
-  photoToImageData(f, 4032).catch(function(){ return f; }).then(function(img){ return decodeAll(img, true, true); }).then(function(rs){
-    var rules = settings.rules, added = 0, had = 0, full = false;
-    (rs || []).forEach(function(r){
-      var v = C.clean(r.text); if (!v) return;
-      if (C.findInList(state.list, v, rules) >= 0){ had++; return; }
-      if (state.list.length >= C.LIST_MAX){ full = true; return; }
-      state.list.push({ code: cut(C.refForm(v, rules) || v), label: '' }); added++;
-    });
+  photoToImageData(f, 3072).catch(smallOnly(f)).then(function(img){ return decodeAll(img, true, true); }).then(function(rs){
     if (!rs || !rs.length){ toast('バーコードが見つかりませんでした。明るい場所で、まっすぐ撮ってください', 3500); return; }
+    var rules = settings.rules, add = [], had = 0, seen = Object.create(null);
+    rs.forEach(function(r){
+      var v = C.clean(r.text); if (!v) return;
+      var code = cut(C.refForm(v, rules) || v);
+      if (seen[code] || C.findInList(state.list, v, rules) >= 0){ had++; return; }
+      seen[code] = 1; add.push(code);
+    });
+    if (!add.length){ toast('写っていた'+had+'件は、もう登録されています', 3000); return; }
+    var room = C.LIST_MAX - state.list.length, cutN = Math.max(0, add.length - room);
+    if (cutN) add = add.slice(0, Math.max(0, room));
+    // 写真からは確かめずに入るので、中身を見せてから足す
+    if (!confirm(add.length+'件をリストに追加します'+(cutN?'（上限のため'+cutN+'件は入りません）':'')+'\n\n'+add.slice(0, 12).join('\n')+(add.length>12?'\nほか'+(add.length-12)+'件':'')+'\n\nよろしいですか？')) return;
+    add.forEach(function(code){ state.list.push({ code: code, label: '' }); });
     saveState(); syncListText(); renderPanel(); idleMessage();
-    toast(added+'件を追加しました'+(had?'（登録済み'+had+'件）':'')+(full?'。上限に達したので残りは入れていません':''), 3500);
+    toast(add.length+'件を追加しました'+(had?'（登録済み'+had+'件は除外）':''), 3500);
   }).catch(function(){ toast('写真を読み取れませんでした'); });
 });
 
@@ -780,8 +813,12 @@ $('btnClearHist').onclick = function(){
 function openSheet(id){ if (sheetOpen()) closeSheets(); var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); $(id).classList.add('open'); scanGen++; showTools(false); }
 function closeSheets(){
   if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown && listLossOk()){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'+dupNote()); renderPanel(); idleMessage(); }
-  Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.classList.remove('open'); });
+  Array.prototype.forEach.call(document.querySelectorAll('.sheet.open'), function(s){
+    s.classList.remove('open'); s.classList.add('leaving'); // 閉じる動き（操作はもう受け付けない）
+    setTimeout(function(){ s.classList.remove('leaving'); }, 260);
+  });
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 400;
+  if (state.showManual && !holding) $('manualInput').focus(); // 外付けリーダーの入力を続けられるように
 }
 Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(b){ b.onclick = closeSheets; });
 Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.addEventListener('click', function(e){ if (e.target===s) closeSheets(); }); });
