@@ -17,7 +17,7 @@ const pv = (s) => !PREVIEW ? s : s
   .split("const PREFIX = 'code-scanner-';").join("const PREFIX = 'cs-preview-';")
   .split('"name": "コード照合スキャナー"').join('"name": "コード照合スキャナー（試作）"').split('"short_name": "照合スキャナー"').join('"short_name": "照合試作"')
   .split('content="照合スキャナー"').join('content="照合試作"').split('<title>コード照合スキャナー</title>').join('<title>コード照合スキャナー（試作）</title>')
-  .split("var APP_LABEL = 'V2';").join("var APP_LABEL = '試作';");
+  .replace(/var APP_LABEL = '([^']*)';/, "var APP_LABEL = '$1試作';");
 const zx = process.argv[2] || path.join(root, 'node_modules', 'zxing-wasm');
 const pkg = JSON.parse(fs.readFileSync(path.join(zx, 'package.json'), 'utf8'));
 const iife = fs.readFileSync(path.join(zx, 'dist/iife/reader/index.js'), 'utf8');

@@ -1,6 +1,6 @@
 # scanner
 
-iPhoneのSafariで使う、QRコードとバーコード（JANなど）の照合アプリです。今の版は **V2** です（GitHubのタグ v2）。
+iPhoneのSafariで使う、QRコードとバーコード（JANなど）の照合アプリです。版には番号を付けています（v2、v3…）。番号は画面上の名前の横と設定画面に出ます。版ごとにブランチ（scanner-v2 が v2、v3 が v3）を残しています。
 
 Safariで開いて、共有ボタン→「ホーム画面に追加」で、アプリのように使えます。一度開いたあとは、電波がなくても使えます。
 
@@ -20,7 +20,7 @@ Safariで開いて、共有ボタン→「ホーム画面に追加」で、ア�
 GitHubのページで「Add file」→「Upload files」から、次のファイルを上書きでアップロードします。
 
 - `index.html`（これだけでも動きます）
-- `sw.js`、`manifest.webmanifest`、`icon-180.png`、`icon-512.png`（ホーム画面に追加・電波がないときに使うため）
+- `sw.js`、`manifest.webmanifest`、`icon-180.png`、`icon-192.png`、`icon-512.png`、`icon-maskable-512.png`（ホーム画面に追加・電波がないときに使うため）
 
 ## 作り直すとき（パソコン）
 
@@ -38,7 +38,7 @@ DEPS=. node tests/install.test.cjs
 読み取りには [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)（MIT / Apache-2.0）を使っています。
 
 ## スマホに入れる・人に送る
-- 画面右上の「入れる・送る」から、ホーム画面への追加と、リンクの送信ができます。
+- 画面右上の「送る」から、ホーム画面への追加と、リンクの送信ができます。
 - 「リンクと案内をコピー」を押して、LINEのトークに貼り付けて送れます。リンクの末尾の `?openExternalBrowser=1` は、LINEの中ではなくSafari・Chromeで開くためのLINE公式の印です（[LINE Developers](https://developers.line.biz/ja/docs/line-login/using-line-url-scheme/)）。
 - Android：Chromeで開き、上に出る「追加する」か、右上の︙→「ホーム画面に追加」（または「アプリをインストール」）。
 - iPhone：Safariで開き、共有ボタン→「ホーム画面に追加」。

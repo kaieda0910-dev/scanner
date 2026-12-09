@@ -233,6 +233,7 @@ function idleMessage(){
   if (!stream && !$('camMsg').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押してください';
   renderRuleBadge();
 }
+var MODE_NAME = { pair:'2点照合', master:'マスター照合', list:'リスト照合', read:'読み取り' };
 function setMode(m, force){
   if (!force){
     if (holding){ toast('NGを確認してから切り替えてください'); return; }
@@ -245,6 +246,7 @@ function setMode(m, force){
   scanGen++; tracker.reset(); label = null; busyUntil = Date.now() + 400;
   Array.prototype.forEach.call($('modes').children, function(b){ var on = b.dataset.mode===m; b.className = on ? 'on' : ''; b.setAttribute('aria-current', on ? 'page' : 'false'); });
   $('btnList').classList.toggle('hidden', m !== 'list'); // リスト編集はリスト照合のときだけ
+  $('appTitle').textContent = MODE_NAME[m] || '照合スキャナー'; // iPhoneのアプリのように、今の画面名を大きく出す
   renderHist();
   renderPanel(); idleMessage(); clearFlash();
 }
@@ -321,7 +323,7 @@ function onCode(value, format, raw){
   for (var i=0;i<history.length;i++){ var h = history[i]; if (h.t < st) break;
     if (h.mode==='read' && (h.result==='READ'||h.result==='DUP') && C.normalize(h.value, rules)===nv){ dup = true; break; } }
   addHist({result: dup?'DUP':'READ', value:value, format:format});
-  if (dup){ setResult('warn','重複（今日すでに読み取りました）', value); flash('warn','重複',700); feedback('WARN'); }
+  if (dup){ setResult('warn','重複', value+'\n今日すでに読み取りました'); flash('warn','重複',700); feedback('WARN'); }
   else { setResult('info','読み取りました', value+(format?'  ['+fmtLabel(format)+']':'')); flash('info','読取',400); feedback('INFO'); }
   renderPanel(); busyUntil = now + 300;
 }
@@ -800,13 +802,14 @@ Array.prototype.forEach.call($('modes').children, function(b){ b.onclick = funct
 setInterval(function(){
   if (pairA && settings.pairTimeout > 0 && !holding && Date.now() - pairA.at > settings.pairTimeout*1000){
     var v = pairA.value; pairA = null; renderPanel();
-    setResult('warn','時間切れ。1つ目から読み直してください','取り消した1つ目: '+shortv(v)); flash('warn','やり直し',900); feedback('WARN');
+    setResult('warn','時間切れ','1つ目から読み直してください（取り消した1つ目: '+shortv(v)+'）'); flash('warn','やり直し',900); feedback('WARN');
   }
 }, 1000);
 
 /* ---------- 起動 ---------- */
 document.addEventListener('touchend', unlockAudio, { passive:true });
 document.addEventListener('click', unlockAudio);
+$('verTag').textContent = APP_LABEL;
 setMode(state.mode, true);
 showManual(state.showManual);
 renderHist();

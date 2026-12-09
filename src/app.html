@@ -18,8 +18,8 @@
 <title>コード照合スキャナー</title>
 <style>
 /* 見た目はiPhoneの標準アプリに合わせる（明るい画面が基本。端末がダークモードなら暗く） */
-:root{color-scheme:light dark;--okbg:#248a3d;--ngbg:#d70015;--okText:#248a3d;--warnText:#c93400;--bg:#f2f2f7;--panel:#fff;--panel2:#f2f2f7;--line:rgba(60,60,67,.16);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9500;--accent:#007aff;--bar:rgba(249,249,249,.92);--shadow:0 1px 3px rgba(0,0,0,.08);--r:16px}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--panel2:#2c2c2e;--line:rgba(84,84,88,.6);--text:#fff;--dim:#98989f;--ok:#30d158;--ng:#ff453a;--warn:#ff9f0a;--accent:#0a84ff;--bar:rgba(22,22,24,.92);--shadow:none;--okText:#30d158;--warnText:#ff9f0a}}
+:root{color-scheme:light dark;--okbg:#248a3d;--ngbg:#d70015;--okText:#248a3d;--warnText:#c93400;--ngText:#d70015;--bg:#f2f2f7;--panel:#fff;--panel2:#f2f2f7;--line:rgba(60,60,67,.16);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9500;--accent:#007aff;--bar:rgba(249,249,249,.92);--shadow:0 1px 3px rgba(0,0,0,.08);--r:16px}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--panel2:#2c2c2e;--line:rgba(84,84,88,.6);--text:#fff;--dim:#98989f;--ok:#30d158;--ng:#ff453a;--warn:#ff9f0a;--accent:#0a84ff;--bar:rgba(22,22,24,.92);--shadow:none;--okText:#30d158;--warnText:#ff9f0a;--ngText:#ff453a}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",system-ui,sans-serif;height:100%;-webkit-font-smoothing:antialiased}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding-top:env(safe-area-inset-top);overscroll-behavior:none}
@@ -59,7 +59,7 @@ header h1{font-size:20px;font-weight:700;flex:1;white-space:nowrap;overflow:hidd
 #edge{position:fixed;inset:0;border:12px solid transparent;pointer-events:none;z-index:15;transition:border-color .12s}
 #edge.ok{border-color:var(--ok)} #edge.ng{border-color:var(--ng)} #edge.warn{border-color:var(--warn)}
 main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;min-height:0;overflow:hidden}
-#panel{flex-shrink:1;min-height:0;overflow:hidden}
+#panel{flex-shrink:1;min-height:0;overflow-y:auto}
 /* 結果（大きなアイコンと一言） */
 #result{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;border-radius:var(--r);padding:12px 14px;background:var(--panel);box-shadow:var(--shadow);min-height:104px;flex-shrink:0;transition:background-color .15s}
 #resIcon{grid-row:1/span 3;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent);color:#fff}
@@ -75,8 +75,10 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 #result.warn #resIcon{background:#000;color:var(--warn)}
 #ruleBadge{grid-column:2;font-size:12px;color:var(--dim);margin-top:4px}
 #ruleBadge:empty{display:none}
+#result.ok .sub,#result.ng .sub{max-height:1.4em}
+#result.ok #ruleBadge{display:none}
 #result.ok #ruleBadge,#result.ng #ruleBadge{color:rgba(255,255,255,.85)} #result.warn #ruleBadge{color:rgba(0,0,0,.6)}
-#result .tapnote{grid-column:1/-1;display:none;margin-top:10px;font-size:18px;font-weight:700;background:#fff;color:var(--ng);border-radius:14px;padding:13px;min-height:50px;text-align:center}
+#result .tapnote{grid-column:1/-1;display:none;width:100%;border:0;margin-top:10px;font-size:18px;font-weight:700;background:#fff;color:var(--ngbg);border-radius:14px;padding:13px;min-height:50px;text-align:center}
 #result.hold .tapnote{display:block}
 /* モード別の表示 */
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -90,10 +92,10 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 .sbtn{background:var(--panel2);border:0;color:var(--accent);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600}
 .counts{display:flex;gap:8px}
 .counts div{flex:1;background:var(--panel);border-radius:14px;padding:6px 4px;text-align:center;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center}
-.counts b{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.counts b{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .counts span{font-size:12px;color:var(--dim)}
 .counts button{width:100%;height:100%;min-height:40px}
-.c-ok b{color:var(--okText)} .c-ng b{color:var(--ng)} .c-warn b{color:var(--warnText)}
+.c-ok b{color:var(--okText)} .c-ng b{color:var(--ngText)} .c-warn b{color:var(--warnText)}
 #manual{display:flex;gap:8px;flex-shrink:0}
 #manual input{flex:1;min-width:0;background:var(--panel);border:0;border-radius:12px;padding:11px 12px;font-size:17px;box-shadow:var(--shadow)}
 #manual button{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:0 18px;font-weight:600;min-height:46px}
@@ -102,7 +104,7 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 .histhead #histTitle{font-weight:600;text-transform:none}
 .histhead.warnfull #histTitle{color:var(--warnText);font-weight:700}
 .histhead .acts{display:flex;gap:2px}
-.histhead .btnlike,.histhead button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;color:var(--accent);min-height:44px;min-width:52px;padding:0 4px;font-size:10px;font-weight:600}
+.histhead .btnlike,.histhead button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;color:var(--accent);min-height:44px;min-width:52px;padding:0 4px;font-size:11px;font-weight:600}
 .histhead .ic{width:22px;height:22px}
 .histhead button.on{color:var(--ng)}
 #hist{flex:1;overflow-y:auto;min-height:0;background:var(--panel);border-radius:14px;box-shadow:var(--shadow);-webkit-overflow-scrolling:touch}
@@ -110,7 +112,7 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 .h:last-child{border-bottom:0}
 .h .b{font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;min-width:40px;text-align:center}
 .b.OK{background:var(--okbg);color:#fff} .b.NG{background:var(--ngbg);color:#fff}
-.b.DUP,.b.DONE{background:var(--warn);color:#000} .b.READ,.b.INFO{background:var(--panel2);color:var(--accent)}
+.b.DUP,.b.DONE{background:var(--warn);color:#000} .b.READ,.b.INFO{background:var(--accent);color:#fff}
 .h .v{flex:1;font-family:ui-monospace,Menlo,monospace;word-break:break-all;font-size:13px}
 .h .tm{color:var(--dim);font-size:12px}
 .empty-h{color:var(--dim);font-size:15px;text-align:center;padding:18px 14px 6px}
@@ -134,7 +136,8 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 .row select,.row input[type=text],.row input[type=number]{background:var(--panel2);border:0;border-radius:8px;padding:7px 9px;font-size:16px;max-width:55%;color:var(--text)}
 .row select{color:var(--accent)}
 .row input[type=number]{width:76px;text-align:right}
-.row input[type=checkbox]{width:28px;height:28px;accent-color:var(--ok)}
+.row input[type=checkbox]{accent-color:var(--ok)}
+.row input[type=checkbox]:not([switch]){width:28px;height:28px}
 .note{font-size:13px;color:var(--dim);margin:6px 16px 0;line-height:1.55}
 details.more{margin:6px 16px 0;font-size:13px;color:var(--dim);line-height:1.55}
 details.more summary{color:var(--accent);min-height:36px;display:flex;align-items:center;cursor:pointer;list-style:none}
@@ -165,14 +168,15 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 #topBar.hidden{display:none!important}
 #sendText{min-height:150px;font-family:inherit;font-size:14px}
 #haptic{position:absolute;left:-9999px}
-@media (max-height:700px){ #cam{height:26dvh;min-height:120px} .counts.today{display:none} .slot{padding:6px 10px} #result{min-height:66px;padding:9px 12px} #resIcon{width:42px;height:42px} #result .head{font-size:20px} #result.ok .head.big,#result.ng .head.big{font-size:32px} #result{min-height:80px} main{gap:7px;padding-top:7px} .modes button{min-height:46px} }
+@media (max-height:700px){ #cam{height:26dvh;min-height:120px} .counts.today{display:none} .slot{padding:6px 10px} #result{padding:9px 12px} #resIcon{width:42px;height:42px} #result .head{font-size:20px} #result.ok .head.big,#result.ng .head.big{font-size:32px} #result{min-height:80px} main{gap:7px;padding-top:7px} .modes button{min-height:46px} }
 @media (max-height:600px){ #result .sub{-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical} #cam{height:24dvh;min-height:110px} .modehelp{display:none} }
-@media (max-width:359px){ header h1{font-size:17px} .icon-btn{min-width:46px} }
+@media (max-width:359px){ header h1{font-size:17px} .icon-btn{min-width:46px} .counts b{font-size:18px} #camTools{flex-wrap:nowrap;gap:6px} #camTools button{padding:0 10px;font-size:13px} }
+header h1 .ver{font-size:12px;font-weight:600;color:var(--dim);margin-left:6px;vertical-align:middle}
 </style>
 </head>
 <body>
 <header>
-  <h1>照合スキャナー</h1>
+  <h1><span id="appTitle">照合スキャナー</span><small class="ver" id="verTag"></small></h1>
   <button class="icon-btn" id="btnSend" title="入れる・送る"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg><span>送る</span></button>
   <button class="icon-btn" id="btnList" title="リスト"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>リスト編集</span></button>
   <button class="icon-btn" id="btnSettings" title="設定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>設定</span></button>
@@ -190,7 +194,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <button id="btnPause">一時停止</button>
     <button id="btnZoom" class="hidden">1x</button>
     <button id="btnTorch" class="hidden">ライト</button>
-    <button id="btnSwitch" class="hidden">カメラ切替</button>
+    <button id="btnSwitch" class="hidden">切替</button>
   </div>
   <div id="camMsg">
     <div id="camMsgText">カメラでコードを読み取ります</div>
@@ -200,7 +204,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 </section>
 
 <main>
-  <div id="result" class="info" aria-live="polite"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><div class="tapnote" id="tapNote" role="button">確認して次へ</div></div>
+  <div id="result" class="info" aria-live="polite"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><button type="button" class="tapnote" id="tapNote">確認して次へ</button></div>
   <div id="panel"></div>
   <form id="manual" autocomplete="off" class="hidden">
     <input id="manualInput" type="text" inputmode="text" enterkeyhint="done" placeholder="コードを入力（外付けリーダーも可）" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -247,7 +251,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
   <h3>動き</h3>
   <div class="group">
-    <div class="row">NGのとき止める（「次へ」で再開）<input type="checkbox" id="sHoldNG" switch></div>
+    <div class="row">NGのとき止める（「確認して次へ」で再開）<input type="checkbox" id="sHoldNG" switch></div>
     <div class="row">2点照合: OK後に次へ進むまで（秒）<input type="number" id="sNextDelay" min="0" step="0.5"></div>
     <div class="row">2点照合: 1つ目を取り消すまで（秒、0=取り消さない）<input type="number" id="sPairTimeout" min="0" step="5"></div>
     <div class="row">同じコードを続けて読まない時間（秒）<input type="number" id="sGap" min="0.2" step="0.1"></div>
@@ -274,7 +278,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <textarea id="listText" placeholder="例:&#10;A12345,クリップ黒&#10;A12346,クリップ白"></textarea>
   <div class="group" style="margin-top:8px">
     <div class="row">コードは何列目<input type="number" id="lCodeCol" min="1" value="1"></div>
-    <div class="row">1行目は見出し（読み込まない）<input type="checkbox" id="lSkipHeader"></div>
+    <div class="row">1行目は見出し（読み込まない）<input type="checkbox" id="lSkipHeader" switch></div>
   </div>
   <div class="btns">
     <button class="pri" id="btnListSave">保存してリスト照合へ</button>

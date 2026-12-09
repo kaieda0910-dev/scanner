@@ -165,6 +165,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(st.list.length === 2 && st.mode === 'read', '状態がブラウザに保存');
   await sleep(500); ok(JSON.parse(w.localStorage.getItem('cs_history_v2')).length === A.history.length, '履歴は少し後にまとめて保存');
   manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない');
+  ok($('verTag').textContent === 'v3', '版の番号を表示: ' + $('verTag').textContent);
+  ok($('appTitle').textContent === '読み取り' && $('btnList').classList.contains('hidden'), '上の名前は今のモード・リスト編集はリスト照合のときだけ');
+  d.querySelector('[data-mode=list]').click(); ok($('appTitle').textContent === 'リスト照合' && !$('btnList').classList.contains('hidden'), 'リスト照合ではリスト編集を出す');
   // 壊れた保存データで起動しても動く
   const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'https://kaieda0910-dev.github.io/scanner/', pretendToBeVisual: true,
     virtualConsole: new jsdom.VirtualConsole(),
