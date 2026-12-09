@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(!$('manual').classList.contains('hidden'), '手入力ボタンで開く');
   // 2点照合
   manual('A-123'); ok(/2つ目/.test($('resHead').textContent), '2点: 1つ目のあと');
-  manual('a123'); ok(cls().startsWith('ok') && $('resHead').textContent === 'OK', '2点: 空白/大小無視でOK（大きなOK表示）');
+  manual('a123'); ok(cls().startsWith('ok') && $('resHead').textContent === 'OK' && $('resHead').classList.contains('big'), '2点: 空白/大小無視でOK（大きなOK表示）');
   manual('A-123'); manual('A-124'); ok(cls().includes('ng') && cls().includes('hold'), '2点: NGで停止');
   manual('X'); ok(A.history[0].value === 'A-124', 'NG停止中は手入力も受け付けない');
   d.querySelector('[data-mode=master]').click(); ok(A.state.mode === 'pair', 'NG停止中はモードを変えられない');

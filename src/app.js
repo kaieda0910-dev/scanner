@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 var APP_VERSION = '__VERSION__';
-var APP_LABEL = 'V2'; // 利用者に見せる版の名前
+var APP_LABEL = 'v3'; // 利用者に見せる版の名前
 var WASM_B64 = '__WASM_B64__';
 var C = window.ScanCore;
 var $ = function(id){ return document.getElementById(id); };
@@ -75,11 +75,11 @@ var scanGen = 0;           // モード変更などで増やし、古い読み�
 var tracker = new C.Tracker(settings.gap*1000);
 
 /* ---------- 画面: 結果 ---------- */
-var MARK = {}; // 記号は画面のアイコンで出す
 function setResult(kind, head, sub, hold){
   var r = $('result');
   r.className = kind + (hold ? ' hold' : '');
-  $('resHead').textContent = (MARK[kind]||'') + head;
+  $('resHead').textContent = head;
+  $('resHead').className = 'head' + (head === 'OK' || head === 'NG' ? ' big' : ''); // OK・NGだけ特大の文字
   $('resSub').textContent = sub || '';
 }
 var flashTimer = null;
@@ -173,7 +173,7 @@ function renderHist(){
   var items = history.slice(0, 60);
   var near = history.length >= HIST_MAX*0.8;
   $('histHead').classList.toggle('warnfull', near);
-  $('histTitle').textContent = '履歴 ' + history.length + '件' + (near ? '（多いのでCSVで残して消してください）' : '');
+  $('histTitle').textContent = '履歴 ' + history.length + '件' + (near ? '・CSV保存を' : '');
   if (!items.length){
     var help = { pair:'例: 製品ラベルと箱のラベルを続けて読む', master:'例: 見本のラベルを読んでから、品物を順に読む', list:'例: 入荷・棚卸しで、リストの品物をチェック', read:'読んだコードを記録して、CSVで送れます' };
     box.innerHTML = '<div class="empty-h">まだ記録はありません</div><div class="modehelp"><p>'+esc(help[state.mode]||'')+'</p></div>'; return; }
@@ -199,8 +199,8 @@ function renderPanel(){
   if (m === 'pair'){
     var c = todayCounts('pair');
     html = '<div class="slots">'+
-      '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span>1つ目</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'読み取ってください')+'</div></div>'+
-      '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">取消</button>':'')+'</div><div class="val empty">'+(pairA?'読み取ってください':'1つ目のあと')+'</div></div></div>'+
+      '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span>1つ目</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'—')+'</div></div>'+
+      '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">取消</button>':'')+'</div><div class="val empty">'+'—'+'</div></div></div>'+
       '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日OK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日NG</span></div></div>';
   } else if (m === 'master'){
     var c2 = todayCounts('master');
@@ -210,7 +210,7 @@ function renderPanel(){
   } else if (m === 'list'){
     var total = state.list.length, done = Object.keys(state.checked).length;
     if (listAddMode) html = '<div class="slot wide next"><div class="lab"><span>スキャンで追加中（'+total+'件）</span><button class="sbtn" id="btnAddEnd">追加を終わる</button></div><div class="val empty">読み取ったコードをリストに足していきます</div></div>';
-    else if (!total) html = '<div class="slot wide"><div class="lab">リスト照合</div><div class="val empty">リストが空です。右上の「リスト」から品番などを貼り付けてください。</div></div>';
+    else if (!total) html = '<div class="slot wide"><div class="lab">リスト照合</div><div class="val empty">リストが空です。右上の「リスト編集」から品番などを貼り付けてください。</div></div>';
     else html = '<div class="counts"><div class="c-ok"><b>'+done+' / '+total+'</b><span>チェック済み</span></div><div class="c-warn"><b>'+(total-done)+'</b><span>残り</span></div><div><button class="sbtn" id="btnShowList">残りを見る</button></div></div>';
   } else {
     var c3 = todayCounts('read');
@@ -228,7 +228,7 @@ function idleMessage(){
   var m = state.mode;
   if (m==='pair') setResult('info', pairA ? '2つ目をスキャン' : '1つ目をスキャン', pairA ? '1つ目: '+shortv(pairA.value) : '2つのコードが同じか確認します');
   else if (m==='master') setResult('info', state.master && !nextIsMaster ? 'コードをスキャン' : 'マスターをスキャン', state.master && !nextIsMaster ? 'マスターと同じか確認します' : '基準にするコードを1つ読みます');
-  else if (m==='list') setResult('info', listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'リストを登録してください', listAddMode ? 'リストに足していきます' : state.list.length ? 'リスト'+state.list.length+'件にあるか確認します' : '右上の「リスト」から登録します');
+  else if (m==='list') setResult('info', listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'リストを登録してください', listAddMode ? 'リストに足していきます' : state.list.length ? 'リスト'+state.list.length+'件にあるか確認します' : '右上の「リスト編集」から登録します');
   else setResult('info','スキャンして記録','同じ日の2回目は「重複」と出ます');
   if (!stream && !$('camMsg').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押してください';
   renderRuleBadge();
@@ -243,7 +243,9 @@ function setMode(m, force){
   state.mode = m; saveState();
   pairA = null; nextIsMaster = false; listAddMode = false;
   scanGen++; tracker.reset(); label = null; busyUntil = Date.now() + 400;
-  Array.prototype.forEach.call($('modes').children, function(b){ b.className = b.dataset.mode===m ? 'on' : ''; });
+  Array.prototype.forEach.call($('modes').children, function(b){ var on = b.dataset.mode===m; b.className = on ? 'on' : ''; b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  $('btnList').classList.toggle('hidden', m !== 'list'); // リスト編集はリスト照合のときだけ
+  renderHist();
   renderPanel(); idleMessage(); clearFlash();
 }
 function setMaster(v, how){
@@ -263,7 +265,7 @@ function onCode(value, format, raw){
     if (!pairA){
       pairA = {value:value, raw:raw||value, format:format, at:now, cleared:!raw};
       renderPanel();
-      setResult('info','2つ目を読み取ってください','1つ目: '+shortv(value));
+      setResult('info','2つ目をスキャン','1つ目: '+shortv(value));
       flash('info','1つ目',500); feedback('INFO');
       busyUntil = now + 400;
       return;
@@ -275,7 +277,7 @@ function onCode(value, format, raw){
     if (ok){
       var d = Math.max(0, +settings.nextDelay||0)*1000;
       busyUntil = now + Math.max(d, 400);
-      setTimeout(function(){ if (!holding && state.mode==='pair' && !pairA) setResult('info','1つ目を読み取ってください','前回: OK '+shortv(value)); }, d+50);
+      setTimeout(function(){ if (!holding && state.mode==='pair' && !pairA) setResult('info','1つ目をスキャン','前回: OK '+shortv(value)); }, d+50);
     }
     return;
   }
@@ -293,7 +295,7 @@ function onCode(value, format, raw){
       else { state.list.push({code:cut(C.refForm(value, rules) || value),label:''}); saveState(); setResult('info','リストに追加しました', value+'（'+state.list.length+'件）'); flash('info','追加',500); feedback('INFO'); }
       renderPanel(); busyUntil = now + 400; return;
     }
-    if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト」から登録してください'); feedback('WARN'); return; }
+    if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト編集」から登録してください'); feedback('WARN'); return; }
     var idx = C.findInList(state.list, value, rules, function(i){ return own(state.checked, state.list[i].code); });
     if (idx < 0){
       addHist({result:'NG', value:value, format:format, note:'リストにない'});
@@ -367,7 +369,7 @@ function onFrame(results, gen, w, h){
   var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   if (holding){
     // NGで止まっている間に、別の品物のコードを読んだらもう一度知らせる
-    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認した・次へ」を押してください'); }
+    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認して次へ」を押してください'); }
     return;
   }
   if (m === 'pair' && pairA && !pairA.cleared){
@@ -810,9 +812,9 @@ showManual(state.showManual);
 renderHist();
 setResult('info','読み込み中…','');
 updateMute();
-initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取りの準備ができませんでした','ページを読み込み直してください'); });
+initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('warn','読み取りの準備ができませんでした','ページを読み込み直してください'); });
 // 音を出すには最初に1回タップが必要なので、音ありの設定では「カメラを開始」ボタンを出す
-function startMsg(){ camMsg('確認が出たら「許可」を押してください。', true); }
+function startMsg(){ camMsg('次に出る確認で「許可」を押します', true); }
 function firstCam(){ if (state.camOn && !settings.sound) startCamera(); else startMsg(); }
 if (navigator.permissions && navigator.permissions.query){
   navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn && !settings.sound) startCamera(); else startMsg(); }).catch(firstCam);

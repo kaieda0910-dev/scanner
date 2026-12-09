@@ -18,8 +18,8 @@
 <title>コード照合スキャナー</title>
 <style>
 /* 見た目はiPhoneの標準アプリに合わせる（明るい画面が基本。端末がダークモードなら暗く） */
-:root{color-scheme:light dark;--bg:#f2f2f7;--panel:#fff;--panel2:#f2f2f7;--line:rgba(60,60,67,.16);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9500;--accent:#007aff;--bar:rgba(249,249,249,.92);--shadow:0 1px 3px rgba(0,0,0,.08);--r:16px}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--panel2:#2c2c2e;--line:rgba(84,84,88,.6);--text:#fff;--dim:#98989f;--ok:#30d158;--ng:#ff453a;--warn:#ff9f0a;--accent:#0a84ff;--bar:rgba(22,22,24,.92);--shadow:none}}
+:root{color-scheme:light dark;--okbg:#248a3d;--ngbg:#d70015;--okText:#248a3d;--warnText:#c93400;--bg:#f2f2f7;--panel:#fff;--panel2:#f2f2f7;--line:rgba(60,60,67,.16);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9500;--accent:#007aff;--bar:rgba(249,249,249,.92);--shadow:0 1px 3px rgba(0,0,0,.08);--r:16px}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--panel2:#2c2c2e;--line:rgba(84,84,88,.6);--text:#fff;--dim:#98989f;--ok:#30d158;--ng:#ff453a;--warn:#ff9f0a;--accent:#0a84ff;--bar:rgba(22,22,24,.92);--shadow:none;--okText:#30d158;--warnText:#ff9f0a}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",system-ui,sans-serif;height:100%;-webkit-font-smoothing:antialiased}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding-top:env(safe-area-inset-top);overscroll-behavior:none}
@@ -30,18 +30,18 @@ svg{display:block}
 /* 上のバー */
 header{display:flex;align-items:center;gap:2px;padding:2px 6px 2px 16px;min-height:50px}
 header h1{font-size:20px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
-.icon-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex-shrink:0;background:none;border:0;color:var(--accent);min-width:52px;height:48px;padding:0 4px;font-size:10px;font-weight:600;white-space:nowrap}
+.icon-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex-shrink:0;background:none;border:0;color:var(--accent);min-width:52px;height:48px;padding:0 4px;font-size:11px;font-weight:600;white-space:nowrap}
 /* カメラ */
 #cam{position:relative;margin:0 12px;border-radius:22px;overflow:hidden;background:#000;height:38dvh;min-height:180px;max-height:420px;flex-shrink:0}
 #cam video{width:100%;height:100%;object-fit:cover;display:block}
-#guide{--gc:#fff;position:absolute;left:10%;right:10%;top:20%;bottom:20%;border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.22);pointer-events:none;
+#guide{--gc:#fff;position:absolute;left:10%;right:10%;top:20%;bottom:20%;border-radius:4px;box-shadow:0 0 0 999px rgba(0,0,0,.22);pointer-events:none;
   background:linear-gradient(var(--gc),var(--gc)) 0 0/30px 4px,linear-gradient(var(--gc),var(--gc)) 0 0/4px 30px,linear-gradient(var(--gc),var(--gc)) 100% 0/30px 4px,linear-gradient(var(--gc),var(--gc)) 100% 0/4px 30px,
   linear-gradient(var(--gc),var(--gc)) 0 100%/30px 4px,linear-gradient(var(--gc),var(--gc)) 0 100%/4px 30px,linear-gradient(var(--gc),var(--gc)) 100% 100%/30px 4px,linear-gradient(var(--gc),var(--gc)) 100% 100%/4px 30px;background-repeat:no-repeat}
 #cam.paused #guide{--gc:var(--warn)}
 #camMsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:18px;font-size:15px;line-height:1.5;color:#d1d1d6;background:#000}
-#camMsg .big{font-size:18px;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:999px;padding:15px 34px;min-width:160px}
+#camMsg .big{order:-1;font-size:18px;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:999px;padding:15px 34px;min-width:160px}
 #camMsg .link{color:#8ec5ff}
-#camTools{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+#camTools{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 #camTools button{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:0;color:#fff;border-radius:999px;height:44px;min-width:44px;padding:0 14px;font-size:14px;font-weight:600}
 #camTools button.on{background:var(--warn);color:#000}
 #muteTag{position:absolute;right:10px;top:10px;background:var(--warn);color:#000;font-size:15px;font-weight:700;border-radius:999px;padding:10px 16px;min-height:44px;display:none}
@@ -52,25 +52,26 @@ header h1{font-size:20px;font-weight:700;flex:1;white-space:nowrap;overflow:hidd
 #cam.paused #pauseTag{display:block}
 #flash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;letter-spacing:.02em;opacity:0;pointer-events:none;transition:opacity .12s}
 #flash.show{opacity:1}
-#flash.ok{background:rgba(52,199,89,.72);color:#fff}
-#flash.ng{background:rgba(255,59,48,.75);color:#fff}
+#flash.ok{background:rgba(36,138,61,.8);color:#fff}
+#flash.ng{background:rgba(215,0,21,.8);color:#fff}
 #flash.warn{background:rgba(255,149,0,.72);color:#000}
 #flash.info{background:rgba(0,122,255,.45);color:#fff}
 #edge{position:fixed;inset:0;border:12px solid transparent;pointer-events:none;z-index:15;transition:border-color .12s}
 #edge.ok{border-color:var(--ok)} #edge.ng{border-color:var(--ng)} #edge.warn{border-color:var(--warn)}
-main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;min-height:0}
+main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;min-height:0;overflow:hidden}
+#panel{flex-shrink:1;min-height:0;overflow:hidden}
 /* 結果（大きなアイコンと一言） */
-#result{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;border-radius:var(--r);padding:12px 14px;background:var(--panel);box-shadow:var(--shadow);min-height:84px;flex-shrink:0;transition:background-color .15s}
+#result{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;border-radius:var(--r);padding:12px 14px;background:var(--panel);box-shadow:var(--shadow);min-height:104px;flex-shrink:0;transition:background-color .15s}
 #resIcon{grid-row:1/span 3;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--accent);color:#fff}
 #resIcon svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;display:none}
 #result.info #resIcon .i-info,#result.ok #resIcon .i-ok,#result.ng #resIcon .i-ng,#result.warn #resIcon .i-warn{display:block}
 #result .head{font-size:24px;font-weight:700;line-height:1.2}
-#result .sub{font-size:14px;color:var(--dim);word-break:break-all;white-space:pre-line;max-height:4.2em;overflow:hidden;margin-top:2px}
+#result .sub{font-size:14px;color:var(--dim);word-break:break-all;white-space:pre-line;max-height:2.8em;overflow:hidden;margin-top:2px}
 #result.ok,#result.ng{color:#fff}
-#result.ok{background:var(--ok)} #result.ng{background:var(--ng)} #result.warn{background:var(--warn);color:#000}
-#result.ok .head,#result.ng .head{font-size:40px;font-weight:800;letter-spacing:.03em}
+#result.ok{background:var(--okbg)} #result.ng{background:var(--ngbg)} #result.warn{background:var(--warn);color:#000}
+#result.ok .head.big,#result.ng .head.big{font-size:40px;font-weight:800;letter-spacing:.03em}
 #result.ok .sub,#result.ng .sub{color:rgba(255,255,255,.92)} #result.warn .sub{color:rgba(0,0,0,.72)}
-#result.ok #resIcon,#result.ng #resIcon{background:#fff} #result.ok #resIcon{color:var(--ok)} #result.ng #resIcon{color:var(--ng)}
+#result.ok #resIcon,#result.ng #resIcon{background:#fff} #result.ok #resIcon{color:var(--okbg)} #result.ng #resIcon{color:var(--ngbg)}
 #result.warn #resIcon{background:#000;color:var(--warn)}
 #ruleBadge{grid-column:2;font-size:12px;color:var(--dim);margin-top:4px}
 #ruleBadge:empty{display:none}
@@ -88,27 +89,27 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 .link{background:none;border:0;color:var(--accent);font-size:15px;padding:0}
 .sbtn{background:var(--panel2);border:0;color:var(--accent);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600}
 .counts{display:flex;gap:8px}
-.counts div{flex:1;background:var(--panel);border-radius:14px;padding:6px 8px;text-align:center;box-shadow:var(--shadow);display:flex;align-items:baseline;justify-content:center;gap:6px}
-.counts b{font-size:22px;font-weight:700}
+.counts div{flex:1;background:var(--panel);border-radius:14px;padding:6px 4px;text-align:center;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.counts b{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .counts span{font-size:12px;color:var(--dim)}
 .counts button{width:100%;height:100%;min-height:40px}
-.c-ok b{color:var(--ok)} .c-ng b{color:var(--ng)} .c-warn b{color:var(--warn)}
+.c-ok b{color:var(--okText)} .c-ng b{color:var(--ng)} .c-warn b{color:var(--warnText)}
 #manual{display:flex;gap:8px;flex-shrink:0}
 #manual input{flex:1;min-width:0;background:var(--panel);border:0;border-radius:12px;padding:11px 12px;font-size:17px;box-shadow:var(--shadow)}
 #manual button{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:0 18px;font-weight:600;min-height:46px}
 /* 履歴（iPhoneの設定画面のような一覧） */
 .histhead{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--dim);flex-shrink:0;padding:0 4px}
 .histhead #histTitle{font-weight:600;text-transform:none}
-.histhead.warnfull #histTitle{color:var(--warn);font-weight:700}
+.histhead.warnfull #histTitle{color:var(--warnText);font-weight:700}
 .histhead .acts{display:flex;gap:2px}
 .histhead .btnlike,.histhead button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;color:var(--accent);min-height:44px;min-width:52px;padding:0 4px;font-size:10px;font-weight:600}
 .histhead .ic{width:22px;height:22px}
 .histhead button.on{color:var(--ng)}
-#hist{flex:1;overflow-y:auto;min-height:44px;background:var(--panel);border-radius:14px;box-shadow:var(--shadow);-webkit-overflow-scrolling:touch}
+#hist{flex:1;overflow-y:auto;min-height:0;background:var(--panel);border-radius:14px;box-shadow:var(--shadow);-webkit-overflow-scrolling:touch}
 .h{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px;border-bottom:.5px solid var(--line)}
 .h:last-child{border-bottom:0}
 .h .b{font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;min-width:40px;text-align:center}
-.b.OK{background:var(--ok);color:#fff} .b.NG{background:var(--ng);color:#fff}
+.b.OK{background:var(--okbg);color:#fff} .b.NG{background:var(--ngbg);color:#fff}
 .b.DUP,.b.DONE{background:var(--warn);color:#000} .b.READ,.b.INFO{background:var(--panel2);color:var(--accent)}
 .h .v{flex:1;font-family:ui-monospace,Menlo,monospace;word-break:break-all;font-size:13px}
 .h .tm{color:var(--dim);font-size:12px}
@@ -138,6 +139,8 @@ main{flex:1;display:flex;flex-direction:column;gap:10px;padding:10px 12px 8px;mi
 details.more{margin:6px 16px 0;font-size:13px;color:var(--dim);line-height:1.55}
 details.more summary{color:var(--accent);min-height:36px;display:flex;align-items:center;cursor:pointer;list-style:none}
 details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"›";margin-left:6px;font-size:17px;transition:transform .15s}
+details.more[open] summary::after{transform:rotate(90deg)}
 .fmts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:12px;overflow:hidden}
 .fmts label{background:var(--panel);padding:10px 12px;min-height:48px;font-size:14px;display:flex;gap:10px;align-items:center}
 .fmts input{width:24px;height:24px;accent-color:var(--ok)}
@@ -153,6 +156,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 .li .st{font-size:12px;font-weight:700}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,30,32,.94);color:#fff;border-radius:14px;padding:11px 16px;font-size:15px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90%;line-height:1.45}
 #toast.show{opacity:1}
+@media (prefers-color-scheme:dark){#toast{border:.5px solid var(--line)}}
 .hidden{display:none!important}
 #topBar{display:flex;align-items:center;gap:8px;margin:0 12px 8px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--panel);box-shadow:var(--shadow);font-size:14px;line-height:1.45;border-left:4px solid var(--warn)}
 #topBar span{flex:1}
@@ -161,8 +165,8 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 #topBar.hidden{display:none!important}
 #sendText{min-height:150px;font-family:inherit;font-size:14px}
 #haptic{position:absolute;left:-9999px}
-@media (max-height:700px){ #cam{height:30dvh;min-height:140px} .counts.today{display:none} .slot{padding:6px 10px} #result{min-height:66px;padding:9px 12px} #resIcon{width:42px;height:42px} #result .head{font-size:20px} #result.ok .head,#result.ng .head{font-size:32px} main{gap:7px;padding-top:7px} .modes button{min-height:46px} }
-@media (max-height:600px){ #result .sub{-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical} }
+@media (max-height:700px){ #cam{height:26dvh;min-height:120px} .counts.today{display:none} .slot{padding:6px 10px} #result{min-height:66px;padding:9px 12px} #resIcon{width:42px;height:42px} #result .head{font-size:20px} #result.ok .head.big,#result.ng .head.big{font-size:32px} #result{min-height:80px} main{gap:7px;padding-top:7px} .modes button{min-height:46px} }
+@media (max-height:600px){ #result .sub{-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical} #cam{height:24dvh;min-height:110px} .modehelp{display:none} }
 @media (max-width:359px){ header h1{font-size:17px} .icon-btn{min-width:46px} }
 </style>
 </head>
@@ -170,7 +174,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 <header>
   <h1>照合スキャナー</h1>
   <button class="icon-btn" id="btnSend" title="入れる・送る"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg><span>送る</span></button>
-  <button class="icon-btn" id="btnList" title="リスト"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>リスト</span></button>
+  <button class="icon-btn" id="btnList" title="リスト"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span>リスト編集</span></button>
   <button class="icon-btn" id="btnSettings" title="設定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>設定</span></button>
 </header>
 <div id="topBar" class="hidden"><span id="topBarText"></span><button id="topBarBtn"></button><button id="topBarClose" class="hidden" aria-label="閉じる">×</button></div>
@@ -190,19 +194,19 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   </div>
   <div id="camMsg">
     <div id="camMsgText">カメラでコードを読み取ります</div>
-    <button class="big" id="btnStart">開始</button>
+    <button class="big" id="btnStart">カメラを開始</button>
     <label class="link" for="photo" style="font-size:14px;min-height:44px;display:inline-flex;align-items:center">写真・スクショから読む</label>
   </div>
 </section>
 
 <main>
-  <div id="result" class="info"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><div class="tapnote" id="tapNote" role="button">確認して次へ</div></div>
+  <div id="result" class="info" aria-live="polite"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><div class="tapnote" id="tapNote" role="button">確認して次へ</div></div>
   <div id="panel"></div>
   <form id="manual" autocomplete="off" class="hidden">
     <input id="manualInput" type="text" inputmode="text" enterkeyhint="done" placeholder="コードを入力（外付けリーダーも可）" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="submit">確定</button>
   </form>
-  <div class="histhead" id="histHead"><span id="histTitle">履歴</span><div class="acts"><label class="btnlike" for="photo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg><span>写真</span></label><button id="btnManual"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/></svg><span class="lbl">手入力</span></button><button id="btnShare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg><span>CSV</span></button></div></div>
+  <div class="histhead" id="histHead"><span id="histTitle">履歴</span><div class="acts"><label class="btnlike" for="photo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg><span>写真</span></label><button id="btnManual"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/></svg><span class="lbl">手入力</span></button><button id="btnShare"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>CSV保存</span></button></div></div>
   <div id="hist"></div>
 </main>
 <nav class="modes" id="modes" aria-label="モード">
@@ -214,7 +218,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <!-- スマホに入れる・人に送る -->
 <div class="sheet" id="sheetSend"><div class="box">
-  <h2>スマホに入れる・人に送る <button class="icon-btn" data-close>閉じる</button></h2>
+  <h2>スマホに入れる・人に送る <button class="icon-btn" data-close>完了</button></h2>
   <h3>このスマホのホーム画面に入れる</h3>
   <div class="btns"><button class="pri" id="btnInstall">ホーム画面に追加</button></div>
   <p class="note" id="installNote"></p>
@@ -226,13 +230,13 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <!-- 設定 -->
 <div class="sheet" id="sheetSettings"><div class="box">
-  <h2>設定 <button class="icon-btn" data-close>閉じる</button></h2>
+  <h2>設定 <button class="icon-btn" data-close>完了</button></h2>
   <h3>照合のしかた</h3>
   <div class="group">
     <div class="row">比べ方<select id="sCompare"><option value="exact">完全に一致</option><option value="contains">含まれていれば一致</option><option value="prefix">先頭が一致</option></select></div>
-    <div class="row">空白・ハイフンを無視<input type="checkbox" id="sIgnoreSpaces"></div>
-    <div class="row">大文字・小文字を区別しない<input type="checkbox" id="sIgnoreCase"></div>
-    <div class="row">先頭の0を無視<input type="checkbox" id="sIgnoreZeros"></div>
+    <div class="row">空白・ハイフンを無視<input type="checkbox" id="sIgnoreSpaces" switch></div>
+    <div class="row">大文字・小文字を区別しない<input type="checkbox" id="sIgnoreCase" switch></div>
+    <div class="row">先頭の0を無視<input type="checkbox" id="sIgnoreZeros" switch></div>
     <div class="row">比べる部分<select id="sExtract"><option value="none">全体</option><option value="split">区切り文字で分けた一部</option><option value="range">何文字目から何文字</option></select></div>
     <div class="row hidden" id="rowSplit">区切り文字 <input type="text" id="sSplitChar" style="width:60px"> の <input type="number" id="sSplitIndex" min="1"> 番目</div>
     <div class="row hidden" id="rowRange"><span><input type="number" id="sRangeStart" min="1"> 文字目から</span><span><input type="number" id="sRangeLength" min="0"> 文字（0=最後まで）</span></div>
@@ -243,13 +247,13 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
   <h3>動き</h3>
   <div class="group">
-    <div class="row">NGのとき止める（「次へ」で再開）<input type="checkbox" id="sHoldNG"></div>
+    <div class="row">NGのとき止める（「次へ」で再開）<input type="checkbox" id="sHoldNG" switch></div>
     <div class="row">2点照合: OK後に次へ進むまで（秒）<input type="number" id="sNextDelay" min="0" step="0.5"></div>
     <div class="row">2点照合: 1つ目を取り消すまで（秒、0=取り消さない）<input type="number" id="sPairTimeout" min="0" step="5"></div>
     <div class="row">同じコードを続けて読まない時間（秒）<input type="number" id="sGap" min="0.2" step="0.1"></div>
-    <div class="row">音を鳴らす<input type="checkbox" id="sSound"></div>
-    <div class="row">振動（iPhoneでは効かないことがあります）<input type="checkbox" id="sVibrate"></div>
-    <div class="row">カメラ中は画面を消さない<input type="checkbox" id="sWake"></div>
+    <div class="row">音を鳴らす<input type="checkbox" id="sSound" switch></div>
+    <div class="row">振動（iPhoneでは効かないことがあります）<input type="checkbox" id="sVibrate" switch></div>
+    <div class="row">カメラ中は画面を消さない<input type="checkbox" id="sWake" switch></div>
   </div>
   <details class="more"><summary>音や画面について</summary>音は最初に画面を1回タップすると出るようになります（iPhoneの決まり）。iOS 17以降はマナーモードでも鳴らします。<br>ホーム画面から開いたときに画面が暗くなる場合は、iPhoneの「設定」→「画面表示と明るさ」→「自動ロック」を長めにしてください。</details>
 
@@ -265,7 +269,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <!-- リスト -->
 <div class="sheet" id="sheetList"><div class="box">
-  <h2>照合リスト <button class="icon-btn" data-close>閉じる</button></h2>
+  <h2>照合リスト <button class="icon-btn" data-close>完了</button></h2>
   <p class="note">1行に1件。Excelの表をコピーしてそのまま貼り付けできます。カンマかタブで分かれた列のうち、コードの列を指定し、残りは名前として表示します。</p>
   <textarea id="listText" placeholder="例:&#10;A12345,クリップ黒&#10;A12346,クリップ白"></textarea>
   <div class="group" style="margin-top:8px">
