@@ -21,6 +21,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   const scope = new URL(self.registration.scope);
   if (!url.pathname.startsWith(scope.pathname)) return;
+  // 試作版（preview/）は別のアプリとして扱い、ここでは保存しない
+  if (url.pathname.startsWith(scope.pathname + 'preview/')) return;
   const fromNet = fetch(req).then((res) => {
     // 転送されたもの・エラーは保存しない
     if (res && res.ok && !res.redirected && res.type === 'basic') {
