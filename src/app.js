@@ -8,6 +8,17 @@ var $ = function(id){ return document.getElementById(id); };
 
 /* ---------- 保存 ---------- */
 function own(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+var UA = navigator.userAgent || '';
+var IS_IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var IS_ANDROID = /Android/i.test(UA);
+var IN_LINE = /\bLine\/\d/i.test(UA);
+// LINE・Facebook・Instagram・WeChat・カカオトーク・TikTokなど、アプリの中のブラウザ
+var IN_APP = IN_LINE || /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|musical_ly|BytedanceWebview|YJApp/i.test(UA)
+  || (/; wv\)/.test(UA) && !/DuckDuckGo/i.test(UA))
+  || (IS_IOS && !/Safari\//.test(UA) && !/CriOS|FxiOS|EdgiOS/.test(UA) && !isStandalone()); // ホーム画面から開いたiPhoneはSafariの文字がない
+// ブラウザの種類（ホーム画面に追加する手順が違う）
+var BROWSER = /SamsungBrowser/.test(UA) ? 'samsung' : /Firefox|FxiOS/.test(UA) ? 'firefox' : /CriOS/.test(UA) ? 'crios' : /EdgA|EdgiOS/.test(UA) ? 'edge' : 'default';
+function isStandalone(){ return !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)); }
 var LS = { settings:'cs_settings_v2', state:'cs_state_v2', hist:'cs_history_v2' };
 function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function isQuota(e){ return e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014); }
@@ -455,7 +466,7 @@ function camMsg(text, showBtn, label){
 function sheetOpen(){ return !!document.querySelector('.sheet.open'); }
 function startCamera(){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    camMsg('このブラウザではカメラを使えません。iPhoneはSafariで開いてください。「手入力」と「写真・スクショから読む」は使えます。', false); return Promise.resolve();
+    camMsg('このブラウザではカメラを使えません。'+(IN_APP ? '画面上の案内から、ふだんのブラウザで開き直してください。' : 'iPhoneはSafari、AndroidはChromeで開いてください。')+'「手入力」と「写真・スクショから読む」は使えます。', false); return Promise.resolve();
   }
   if (starting && Date.now() - starting < 4000) return Promise.resolve(); // 起動中の二重起動を防ぐ
   var token = ++startToken; starting = Date.now();
@@ -484,11 +495,14 @@ function startCamera(){
     if (token !== startToken) return;
     starting = 0;
     var n = err && err.name;
-    var home = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    var home = isStandalone();
     var msg;
     if (stream && n === 'NotAllowedError') msg = '映像を始められませんでした。「もう一度」を押してください。'; // 許可はあるが再生できなかった
     else if (n === 'NotAllowedError'){
-      msg = 'カメラが許可されていません。iPhoneの「設定」→「アプリ」→「Safari」→「カメラ」を「許可」にしてから、下のボタンを押してください（古いiOSは「設定」→「Safari」→「カメラ」）。'
+      if (IS_ANDROID) msg = 'カメラが許可されていません。' + (home
+          ? 'Chromeを開き、右上の︙→「設定」→「サイトの設定」→「カメラ」で、このサイトを「許可」にしてから、下のボタンを押してください。'
+          : 'アドレスバー左のアイコン→「権限」（または「サイトの設定」）→「カメラ」を「許可」にしてから、下のボタンを押してください。');
+      else msg = 'カメラが許可されていません。iPhoneの「設定」→「アプリ」→「Safari」→「カメラ」を「許可」にしてから、下のボタンを押してください（古いiOSは「設定」→「Safari」→「カメラ」）。'
         + (home ? '' : 'アドレスバー左のボタン→「Webサイトの設定」→「カメラ」でも変えられます。');
       camMsg(msg, true, 'ページを読み込み直す'); needReload = true; idleMessage(); return;
     }
@@ -809,22 +823,15 @@ if (navigator.permissions && navigator.permissions.query){
 // リストや履歴が消されにくくする
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
 /* ---------- スマホに入れる・人に送る ---------- */
-var UA = navigator.userAgent || '';
-var IS_IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-var IS_ANDROID = /Android/i.test(UA);
-var IN_LINE = /\bLine\/\d/i.test(UA);
-// LINE・Facebook・Instagram・WeChat・カカオトークなど、アプリの中のブラウザ
-var IN_APP = IN_LINE || /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(UA);
-function isStandalone(){ return !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)); }
 var APP_URL = location.protocol === 'https:' ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://kaieda0910-dev.github.io/scanner/';
 // LINEで押すと、LINEの中ではなくSafari・Chromeで開く（LINE公式の仕組み）
 var SEND_URL = APP_URL + '?openExternalBrowser=1';
 var SEND_GUIDE = 'コード照合スキャナー（QR・バーコードを読んで照合するアプリ）です。\n'
-  + '①下のリンクを押す（LINEからでもSafari・Chromeで開きます）\n'
+  + '①下のリンクを押す（LINEからでもブラウザで開きます）\n'
   + '②ホーム画面に追加\n'
-  + '　iPhone：共有ボタン（□に↑）→「ホーム画面に追加」\n'
+  + '　iPhone：共有ボタン（□に↑。なければ「…」→「共有」）→下の方の「ホーム画面に追加」\n'
   + '　Android：右上の︙→「ホーム画面に追加」または「アプリをインストール」\n'
-  + '③ホーム画面のアイコンから開いて、カメラを「許可」\n'
+  + '③ホーム画面の「照合スキャナー」から開いて、カメラを「許可」\n'
   + '無料・登録なし。データはそのスマホの中だけに保存されます。';
 var SEND_ALL = SEND_GUIDE + '\n' + SEND_URL;
 var deferredInstall = null;
@@ -840,15 +847,27 @@ function copyText(text, okMsg){
   else fallback();
 }
 function installSteps(){
-  if (IS_IOS) return 'Safariの共有ボタン（□に↑）→「ホーム画面に追加」→「追加」の順に押してください。';
-  if (IS_ANDROID) return deferredInstall ? '「ホーム画面に追加」を押して、出てきた画面で「インストール」を押してください。' : 'Chromeの右上の︙→「ホーム画面に追加」または「アプリをインストール」を押してください。';
+  if (IS_IOS){
+    if (BROWSER === 'crios') return 'Chromeのアドレスバー右の共有ボタン→「ホーム画面に追加」→「追加」の順に押してください。';
+    return 'Safariの共有ボタン（□に↑。見当たらないときは画面下の「…」→「共有」）→下の方の「ホーム画面に追加」→「追加」の順に押してください。';
+  }
+  if (IS_ANDROID){
+    if (deferredInstall) return '「ホーム画面に追加」を押して、出てきた画面で「インストール」を押してください。';
+    if (BROWSER === 'samsung') return '画面下の≡→「現在のページを追加」→「ホーム画面」を押してください。';
+    if (BROWSER === 'firefox') return '右上（または右下）の︙→「インストール」または「ホーム画面に追加」を押してください。';
+    return 'Chromeの右上の︙→「ホーム画面に追加」または「アプリをインストール」を押してください。';
+  }
   return 'スマホのSafariやChromeで開くと、ホーム画面に追加できます。';
 }
 function renderInstall(){
   var b = $('btnInstall'), n = $('installNote');
   if (isStandalone()){ b.classList.add('hidden'); n.textContent = 'いまはホーム画面から開いています（追加済みです）。'; }
-  else if (IN_APP){ b.classList.add('hidden'); n.textContent = (IN_LINE ? 'LINE' : 'このアプリ')+'の中では追加できません。画面上の案内から、SafariやChromeで開き直してください。'; }
-  else { b.classList.remove('hidden'); n.textContent = installSteps() + ' 追加すると、アプリのように開けて、リストや履歴も消えにくくなります。'; }
+  else if (IN_APP){ b.classList.add('hidden'); n.textContent = (IN_LINE ? 'LINE' : 'このアプリ')+'の中では追加できません。画面上の案内から、ふだんのブラウザで開き直してください。'; }
+  else {
+    b.classList.remove('hidden'); b.textContent = (IS_IOS || !deferredInstall) ? '追加のしかたを見る' : 'ホーム画面に追加';
+    n.textContent = installSteps() + ' 追加すると、ホーム画面の「照合スキャナー」からアプリのように開けます。'
+      + (IS_IOS ? '※Safariで作ったリストや設定は、ホーム画面のアイコンには引き継がれません。先に追加してからリストを作るか、設定の「設定とリストを書き出す・読み込む」で移してください。' : '');
+  }
   $('sendText').value = SEND_ALL;
   $('btnShareLink').classList.toggle('hidden', !navigator.share);
 }
@@ -857,7 +876,7 @@ function promptInstall(){
   var ev = deferredInstall; deferredInstall = null;
   try{
     ev.prompt();
-    ev.userChoice.then(function(c){ if (c && c.outcome === 'accepted') hideTopBar(); renderInstall(); }, function(){ renderInstall(); });
+    ev.userChoice.then(function(){ hideTopBar(); renderInstall(); }, function(){ hideTopBar(); renderInstall(); });
   }catch(e){ toast(installSteps(), 7000); }
 }
 function showTopBar(text, btn, onBtn, closable){
@@ -872,7 +891,8 @@ $('btnInstall').onclick = promptInstall;
 $('btnCopyLink').onclick = function(){ copyText(SEND_ALL, 'コピーしました。LINEのトークに貼り付けて送れます'); };
 $('btnShareLink').onclick = function(){
   if (!navigator.share) return;
-  navigator.share({ title:'コード照合スキャナー', text:SEND_GUIDE, url:SEND_URL }).catch(function(err){
+  // LINEはurlだけ残して案内文を落とすことがあるので、文にまとめて渡す
+  navigator.share({ text:SEND_ALL }).catch(function(err){
     if (err && err.name !== 'AbortError') copyText(SEND_ALL, '共有できなかったのでコピーしました。LINEに貼り付けて送れます');
   });
 };
@@ -880,20 +900,28 @@ window.addEventListener('beforeinstallprompt', function(e){
   e.preventDefault(); deferredInstall = e; renderInstall();
   if (!IN_APP && !state.installBarClosed && !isStandalone()) showTopBar('ホーム画面に追加すると、アプリのように開けます。', '追加する', promptInstall, true);
 });
-window.addEventListener('appinstalled', function(){ deferredInstall = null; hideTopBar(); renderInstall(); toast('ホーム画面に追加しました'); });
+window.addEventListener('appinstalled', function(){ deferredInstall = null; hideTopBar(); renderInstall(); toast('追加しました。これからはホーム画面の「照合スキャナー」から開いてください', 6000); });
 
+function copyBar(text){
+  showTopBar(text, 'リンクをコピー', function(){ copyText(APP_URL, 'リンクをコピーしました。SafariやChromeに貼り付けて開いてください'); }, false);
+}
 if (IN_APP){
-  // LINEなどの中ではカメラや保存がうまく動かないことがあるので、Safari・Chromeで開き直してもらう
-  if (IN_LINE) showTopBar('LINEの中では、カメラや保存がうまく動かないことがあります。開き直せないときは、メニュー（…や︙）から「ブラウザで開く」を選んでください。', IS_IOS ? 'Safariで開く' : IS_ANDROID ? 'Chromeで開く' : 'ブラウザで開く', function(){ location.href = SEND_URL; }, false);
-  else showTopBar('アプリの中のブラウザでは、カメラや保存がうまく動かないことがあります。メニュー（︙や…）から「ブラウザで開く」を選んでください。', 'リンクをコピー', function(){ copyText(APP_URL, 'リンクをコピーしました。SafariやChromeに貼り付けて開いてください'); }, false);
+  // LINEなどの中ではカメラや保存がうまく動かないことがあるので、ふだんのブラウザで開き直してもらう
+  if (IN_LINE && !/[?&]openExternalBrowser=/.test(location.search)){
+    showTopBar('LINEの中ではうまく動かないことがあります。', IS_IOS ? 'Safariで開く' : 'ブラウザで開く', function(){
+      location.href = SEND_URL;
+      // 開けなかったとき（同じ画面のまま）だけ、次の手を出す
+      setTimeout(function(){ if (!document.hidden) copyBar('開かないときは、右上か右下のメニュー（…や︙）→「ブラウザで開く」を選ぶか、リンクをコピーしてください。'); }, 2500);
+    }, false);
+  }
+  else copyBar('アプリの中のブラウザでは、カメラや保存がうまく動かないことがあります。メニュー（…や︙）から「ブラウザで開く」を選んでください。');
 } else {
   if (/[?&]openExternalBrowser=/.test(location.search) && window.history && window.history.replaceState){
     try{ window.history.replaceState(null, '', location.pathname + location.hash); }catch(e){}
   }
   // iPhoneのSafariで開いているときは、ホーム画面に追加する案内を1回だけ出す（7日使わないと保存データが消されることがあるため）
-  if (IS_IOS && !isStandalone() && !state.homeTipShown){
-    state.homeTipShown = true; saveState();
-    setTimeout(function(){ toast('共有ボタン→「ホーム画面に追加」で使うと、リストや履歴が消えにくくなります', 6000); }, 2500);
+  if (IS_IOS && !isStandalone() && !state.installBarClosed){
+    showTopBar('ホーム画面に追加すると、アプリのように開けます。', 'やり方', function(){ renderInstall(); openSheet('sheetSend'); }, true);
   }
 }
 renderInstall();

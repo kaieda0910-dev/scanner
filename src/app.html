@@ -9,6 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="照合スキャナー">
 <link rel="manifest" href="manifest.webmanifest">
+<meta property="og:title" content="コード照合スキャナー">
+<meta property="og:description" content="QR・バーコードを読んで照合するアプリ。無料・登録なし。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kaieda0910-dev.github.io/scanner/icon-512.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>コード照合スキャナー</title>
 <style>
@@ -20,7 +24,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 header{display:flex;align-items:center;gap:8px;padding:8px 10px}
 header h1{font-size:15px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.icon-btn{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:52px;height:44px;padding:0 12px;font-size:14px;font-weight:700}
+.icon-btn{white-space:nowrap;flex-shrink:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:52px;height:44px;padding:0 12px;font-size:14px;font-weight:700}
 .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:0 10px 8px}
 .modes button{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:4px 2px;font-size:13px;font-weight:700;color:var(--dim)}
 .modes button.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -120,11 +124,13 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#000;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90%}
 #toast.show{opacity:1}
 .hidden{display:none!important}
+@media (max-width:359px){ header h1{display:none} header{justify-content:flex-end} }
 #topBar{display:flex;align-items:center;gap:8px;margin:0 10px 6px;padding:8px 10px;border-radius:12px;background:#3a2f0b;border:1px solid #8a6d1a;font-size:13px;line-height:1.5}
 #topBar span{flex:1}
 #topBar button{flex-shrink:0;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;min-height:44px;background:var(--accent);color:#fff;border:0}
 #topBar #topBarClose{background:transparent;color:var(--dim);padding:10px;min-width:44px}
 #topBar.hidden{display:none!important}
+@media (max-width:359px){ header h1{display:none} header{justify-content:flex-end} }
 #sendText{min-height:150px;font-family:inherit;font-size:13px}
 #haptic{position:absolute;left:-9999px}
 @media (max-height:600px){ #result .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} }

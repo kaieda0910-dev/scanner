@@ -13,6 +13,9 @@ const UA = {
   android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
   lineIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.19.0',
   lineAndroid: 'Mozilla/5.0 (Linux; Android 14; SH-M26 Build/xxx; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.19.1/IAB',
+  iosHome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  ddg: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile DuckDuckGo/5 Safari/537.36',
+  samsung: 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36',
   insta: 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/xxx; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0.0 Android',
 };
 async function boot(ua, url, extra) {
@@ -38,7 +41,10 @@ async function boot(ua, url, extra) {
   // iPhone Safari
   let t = await boot(UA.iphone);
   ok(t.errs.length === 0, 'iPhone: エラーなし ' + t.errs.join('|'));
-  ok(t.$('topBar').classList.contains('hidden'), 'iPhone Safari: 上の案内は出ない');
+  ok(!t.$('topBar').classList.contains('hidden') && t.$('topBarBtn').textContent === 'やり方', 'iPhone Safari: 追加のやり方の案内');
+  ok(/引き継がれません/.test((t.$('btnSend').click(), t.$('installNote').textContent)), 'iPhone: Safariのデータは引き継がれない注意');
+  t.$('topBarClose').click(); ok(t.$('topBar').classList.contains('hidden') && JSON.parse(t.w.localStorage.getItem('cs_state_v2')).installBarClosed, 'iPhone: ×で閉じられる');
+  t.d.querySelector('#sheetSend [data-close]').click();
   t.$('btnSend').click();
   ok(t.$('sheetSend').classList.contains('open'), '「入れる・送る」で画面が開く');
   ok(/共有ボタン/.test(t.$('installNote').textContent) && !t.$('btnInstall').classList.contains('hidden'), 'iPhone: 追加のしかた ' + t.$('installNote').textContent);
@@ -59,7 +65,7 @@ async function boot(ua, url, extra) {
   let shared = null;
   t = await boot(UA.iphone, null, (w) => { w.navigator.share = (o) => { shared = o; return Promise.resolve(); }; });
   t.$('btnSend').click(); ok(!t.$('btnShareLink').classList.contains('hidden'), '共有メニューがあれば共有ボタンを出す');
-  t.$('btnShareLink').click(); ok(shared && shared.url.endsWith('?openExternalBrowser=1') && /ホーム画面/.test(shared.text), '共有メニューにリンクと案内');
+  t.$('btnShareLink').click(); ok(shared && shared.text.endsWith('?openExternalBrowser=1') && /ホーム画面/.test(shared.text), '共有メニューに案内とリンク（1つの文で）');
 
   // Android Chrome：インストールの合図が来たら上に「追加する」
   t = await boot(UA.android);
@@ -72,7 +78,7 @@ async function boot(ua, url, extra) {
   t.w.dispatchEvent(ev);
   ok(prevented && !t.$('topBar').classList.contains('hidden') && t.$('topBarBtn').textContent === '追加する', 'Android: 「追加する」を表示');
   t.$('topBarBtn').click(); await sleep(20);
-  ok(prompted === 1 && t.$('topBar').classList.contains('hidden'), 'Android: 押すとインストール画面、追加後は案内を消す');
+  ok(prompted === 1 && t.$('topBar').classList.contains('hidden'), 'Android: 押すとインストール画面、そのあと案内を消す');
   // 閉じたら次から出さない
   t = await boot(UA.android, null, (w) => w.localStorage.setItem('cs_state_v2', JSON.stringify({ installBarClosed: true })));
   const ev2 = new t.w.Event('beforeinstallprompt', { cancelable: true }); ev2.prompt = () => Promise.resolve(); ev2.userChoice = Promise.resolve({ outcome: 'dismissed' });
@@ -86,9 +92,19 @@ async function boot(ua, url, extra) {
     t = await boot(k === 'lineIos' ? UA.lineIos : UA.lineAndroid);
     ok(t.errs.length === 0 && t.w.__app.inLine, k + ': LINEと判定');
     ok(!t.$('topBar').classList.contains('hidden') && /LINEの中/.test(t.$('topBarText').textContent), k + ': 開き直す案内');
-    ok(t.$('topBarBtn').textContent === (k === 'lineIos' ? 'Safariで開く' : 'Chromeで開く'), k + ': ボタン ' + t.$('topBarBtn').textContent);
+    ok(t.$('topBarBtn').textContent === (k === 'lineIos' ? 'Safariで開く' : 'ブラウザで開く'), k + ': ボタン ' + t.$('topBarBtn').textContent);
     t.$('btnSend').click(); ok(t.$('btnInstall').classList.contains('hidden') && /LINE/.test(t.$('installNote').textContent), k + ': LINEの中では追加ボタンを出さない');
   }
+  // LINEで開き直しても同じ画面に戻ったとき（繰り返さない）
+  t = await boot(UA.lineAndroid, 'https://kaieda0910-dev.github.io/scanner/?openExternalBrowser=1');
+  ok(t.$('topBarBtn').textContent === 'リンクをコピー', 'LINE: 開き直しに失敗したらコピーの案内');
+  // ホーム画面から開いたiPhone（Safariの文字がない）はアプリ内ブラウザとみなさない
+  t = await boot(UA.iosHome, null, (w) => { Object.defineProperty(w.navigator, 'standalone', { value: true }); });
+  ok(!t.w.__app.inApp && t.$('topBar').classList.contains('hidden'), 'iPhoneホーム画面: 案内なし');
+  t.$('btnSend').click(); ok(/追加済み/.test(t.$('installNote').textContent), 'iPhoneホーム画面: 追加済み');
+  // DuckDuckGo・Samsung Internet
+  t = await boot(UA.ddg); ok(!t.w.__app.inApp, 'DuckDuckGoはふつうのブラウザ');
+  t = await boot(UA.samsung); t.$('btnSend').click(); ok(/現在のページを追加/.test(t.$('installNote').textContent), 'Galaxyのブラウザの手順');
   // Instagramなど
   t = await boot(UA.insta);
   ok(t.w.__app.inApp && !t.w.__app.inLine && t.$('topBarBtn').textContent === 'リンクをコピー', 'その他アプリ内: リンクをコピー案内');
