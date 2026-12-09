@@ -574,6 +574,7 @@ function showTools(on){
 }
 $('btnTools').onclick = function(e){ e.stopPropagation(); unlockAudio(); showTools($('toolMenu').classList.contains('hidden')); };
 $('cam').addEventListener('click', function(e){ if (!$('camTools').contains(e.target)) showTools(false); });
+$('toolMenu').addEventListener('click', function(){ if (!$('toolMenu').classList.contains('hidden')) showTools(true); }, true); // ズームなどを続けて押す間は閉じない
 function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
 var needReload = false;
 $('btnStart').onclick = function(e){ e.stopPropagation(); if (needReload){ location.reload(); return; } unlockAudio(); startCamera(); };
