@@ -15,7 +15,7 @@ const core = fs.readFileSync(path.join(root, 'src/core.js'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
 import crypto from 'node:crypto';
 const d = new Date();
-const hash = crypto.createHash('sha256').update(core + app + fs.readFileSync(path.join(root, 'src/app.html'))).digest('hex').slice(0, 6);
+const hash = crypto.createHash('sha256').update(core + app + fs.readFileSync(path.join(root, 'src/app.html')) + fs.readFileSync(path.join(root, 'src/sw.js')) + pkg.version).digest('hex').slice(0, 6);
 const version = process.env.APP_VERSION || `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}-${hash}`;
 
 let html = fs.readFileSync(path.join(root, 'src/app.html'), 'utf8');

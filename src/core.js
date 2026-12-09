@@ -60,12 +60,14 @@
     return v;
   }
 
-  function normalize(value, rules) {
+  // noExtract = true のときは「比べる部分」の取り出しをしない（登録済みの基準値など）
+  function normalize(value, rules, noExtract) {
     var r = withDefaults(rules);
     var v = clean(value);
     // 区切り文字で分けるときは先に分ける（区切りがハイフンでも使えるように）。
     // 文字位置で取り出すときは、空白・ハイフンを除いてから数える。
-    if (r.extract === 'range') v = extract(strip(v, r), r);
+    if (noExtract || r.extract === 'none') v = strip(v, r);
+    else if (r.extract === 'range') v = extract(strip(v, r), r);
     else v = strip(extract(v, r), r);
     if (r.ignoreCase) v = v.toUpperCase();
     if (r.ignoreZeros) v = v.replace(/^0+(?=.)/, '');
@@ -74,11 +76,20 @@
 
   var MIN_PART = 4; // 「含む」「先頭一致」で、短い方がこれより短いと一致にしない
 
+  // 登録用の値: 「比べる部分」を取り出した値（マスターやリストに読み取りで登録するとき）
+  function refForm(value, rules) {
+    var r = withDefaults(rules), v = clean(value);
+    if (r.extract === 'none') return v;
+    if (r.extract === 'range') return extract(strip(v, r), r);
+    return clean(extract(v, r));
+  }
+
   // ref = 基準（マスター・リスト・1つ目）、read = 読み取った値
-  // both = true のときは向きを問わない（2点照合）。false のときは「読み取った値が基準を含む」だけ。
+  // both = true のときは向きを問わず、両方から「比べる部分」を取り出す（2点照合）。
+  // false のときは、基準は登録済みの値としてそのまま使い、「読み取った値が基準を含む」向きだけを見る。
   function matches(ref, read, rules, both) {
     var r = withDefaults(rules);
-    var x = normalize(ref, r), y = normalize(read, r);
+    var x = normalize(ref, r, !both), y = normalize(read, r);
     if (!x || !y) return false;
     if (x === y) return true;
     if (r.compare === 'exact') return false;
@@ -129,7 +140,7 @@
   function findInList(list, value, rules) {
     var r = withDefaults(rules), y = normalize(value, r), best = -1, bestLen = -1;
     for (var i = 0; i < list.length; i++) {
-      var x = normalize(list[i].code, r);
+      var x = normalize(list[i].code, r, true);
       if (x && x === y) return i;
       if (matches(list[i].code, value, r, false) && x.length > bestLen) { best = i; bestLen = x.length; }
     }
@@ -197,32 +208,38 @@
   }
 
   // カメラの読み取りを安定させる仕組み
-  // ・2フレーム以上続けて見えたコードだけを「映っている」とみなす（誤読を減らす）
+  // ・続けて（confirmMs 以内に）2回見えたコードだけを「映っている」とみなす（誤読を減らす）
   // ・一度受け付けた値は、いったん画面から gapMs 消えるまで受け付けない
-  function Tracker(gapMs) {
-    this.gapMs = gapMs; this.seen = {}; this.lastAny = 0; this.lastEmpty = 0;
+  function Tracker(gapMs, confirmMs) {
+    this.gapMs = gapMs; this.confirmMs = confirmMs || 300; this.seen = {}; this.lastAny = 0;
   }
-  // frame: [{text, format}] 1フレーム分。戻り値: いま安定して映っているコード一覧
+  // results: [{text, format, position}] 1フレーム分。戻り値: いま安定して映っているコード一覧
   Tracker.prototype.frame = function (results, now) {
-    var self = this, present = [];
-    if (!results.length) { this.lastEmpty = now; }
-    else this.lastAny = now;
+    var self = this, present = [], inFrame = {};
+    if (results.length) this.lastAny = now;
     results.forEach(function (r) {
+      inFrame[r.text] = 1;
       var e = self.seen[r.text];
-      if (!e || now - e.last > self.gapMs) e = self.seen[r.text] = { hits: 0, first: now, last: now, accepted: false, format: r.format };
-      e.hits++; e.last = now; e.format = r.format;
+      if (!e || now - e.last > self.gapMs) e = self.seen[r.text] = { hits: 0, last: 0, accepted: false, confirmedAt: 0 };
+      if (!e.confirmedAt && e.hits && now - e.last > self.confirmMs) e.hits = 0; // 間が空いた2回は数えない
+      e.hits++; e.last = now; e.format = r.format; e.position = r.position;
+      if (e.hits >= 2 && !e.confirmedAt) e.confirmedAt = now;
     });
     for (var k in this.seen) {
       var e2 = this.seen[k];
       if (now - e2.last > this.gapMs) { delete this.seen[k]; continue; }
-      if (e2.hits >= 2 && now - e2.last < 400) present.push({ text: k, format: e2.format, accepted: e2.accepted });
+      if (!inFrame[k] && !e2.confirmedAt) e2.hits = 0; // 確定前に見えなくなったら数え直し
+      if (e2.confirmedAt && now - e2.last < 400)
+        present.push({ text: k, format: e2.format, position: e2.position, accepted: e2.accepted, first: e2.confirmedAt, last: e2.last });
     }
     return present;
   };
   Tracker.prototype.accept = function (text) { if (this.seen[text]) this.seen[text].accepted = true; };
+  // いま見えているものを全部「処理済み」にする（画面から外すまで読み直さない）
+  Tracker.prototype.acceptAll = function () { for (var k in this.seen) this.seen[k].accepted = true; };
+  Tracker.prototype.forget = function (text) { delete this.seen[text]; };
+  Tracker.prototype.lastSeenOf = function (text) { return this.seen[text] ? this.seen[text].last : 0; };
   Tracker.prototype.reset = function () { this.seen = {}; };
-  // 最後にコードが映ってから ms 以上、何も映っていないか
-  Tracker.prototype.clearFor = function (ms, now) { return this.lastEmpty >= this.lastAny && now - this.lastAny >= ms; };
 
   // 保存データ・読み込みデータの確認
   var FORMAT_NAMES = ['QRCode','MicroQRCode','RMQRCode','EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','Code39','Code93','ITF','Codabar','DataMatrix','PDF417','DataBar','DataBarExp','Aztec'];
@@ -262,7 +279,7 @@
     DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
     normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
     toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
-    gs1Valid: gs1Valid, acceptResult: acceptResult, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
+    gs1Valid: gs1Valid, acceptResult: acceptResult, refForm: refForm, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
     FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART,
     RESULT_LABEL: RESULT_LABEL, MODE_LABEL: MODE_LABEL
   };

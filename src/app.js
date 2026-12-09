@@ -146,9 +146,14 @@ function addHist(rec){
   rec.t = Date.now(); rec.mode = state.mode; rec.value = cut(rec.value); if (rec.ref) rec.ref = cut(rec.ref);
   history.unshift(rec);
   if (history.length > HIST_MAX) history.length = HIST_MAX;
-  save(LS.hist, history);
+  saveHistSoon();
   renderHist();
 }
+// 履歴の保存は少しまとめて行う（連続で読むときに重くならないように）。画面を離れるときは必ず保存。
+var histTimer = 0;
+function saveHistSoon(){ if (!histTimer) histTimer = setTimeout(flushHist, 400); }
+function flushHist(){ if (histTimer){ clearTimeout(histTimer); histTimer = 0; } save(LS.hist, history); }
+window.addEventListener('pagehide', flushHist);
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function renderHist(){
   var box = $('hist');
@@ -156,7 +161,11 @@ function renderHist(){
   var near = history.length >= HIST_MAX*0.8;
   $('histHead').classList.toggle('warnfull', near);
   $('histTitle').textContent = '履歴 ' + history.length + '件' + (near ? '（多いのでCSVで残して消してください）' : '');
-  if (!items.length){ box.innerHTML = '<div class="empty-h">まだ読み取りはありません</div>'; return; }
+  if (!items.length){ box.innerHTML = '<div class="empty-h">まだ読み取りはありません</div><div class="modehelp">'+
+    '<p><b>2点照合</b>: 2つのコードを続けて読み、同じかどうかを見ます（例: 製品ラベルと箱のラベル）。</p>'+
+    '<p><b>マスター照合</b>: 基準のコードを1つ決め、読むたびに同じかどうかを見ます。</p>'+
+    '<p><b>リスト照合</b>: 登録したリストにあるかを見て、チェックしていきます（例: 入荷・棚卸し）。</p>'+
+    '<p><b>読取のみ</b>: 読んだコードを記録します。CSVで共有できます。</p></div>'; return; }
   box.innerHTML = items.map(function(h){
     var d = new Date(h.t), tm = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
     var extra = h.ref ? ' <span class="tm">⇔ '+esc(shortv(h.ref))+'</span>' : (h.note ? ' <span class="tm">'+esc(h.note)+'</span>' : '');
@@ -199,8 +208,8 @@ function renderPanel(){
   p.innerHTML = html;
   var b;
   if ((b=$('btnPairReset'))) b.onclick = function(){ pairA=null; renderPanel(); idleMessage(); };
-  if ((b=$('btnMasterScan'))) b.onclick = function(){ nextIsMaster=!nextIsMaster; busyUntil = Date.now()+300; renderPanel(); idleMessage(); };
-  if ((b=$('btnMasterType'))) b.onclick = function(){ var v = prompt('マスターの値を入力', state.master||''); if (v!==null && C.clean(v)){ setMaster(C.clean(v), '手入力'); } };
+  if ((b=$('btnMasterScan'))) b.onclick = function(){ if (holding){ toast('NGを確認してから変更してください'); return; } nextIsMaster=!nextIsMaster; busyUntil = Date.now()+300; renderPanel(); idleMessage(); };
+  if ((b=$('btnMasterType'))) b.onclick = function(){ if (holding){ toast('NGを確認してから変更してください'); return; } var v = prompt('マスターの値を入力', state.master||''); if (v!==null && C.clean(v)){ setMaster(C.clean(v), '手入力'); } };
   if ((b=$('btnShowList'))) b.onclick = openList;
   if ((b=$('btnAddEnd'))) b.onclick = function(){ listAddMode=false; renderPanel(); idleMessage(); };
 }
@@ -234,13 +243,13 @@ function setMaster(v, how){
 }
 
 /* ---------- 判定（1つの値） ---------- */
-function onCode(value, format){
+function onCode(value, format, raw){
   value = C.clean(value);
   if (!value || holding) return;
   var now = Date.now(), m = state.mode, rules = settings.rules;
   if (m === 'pair'){
     if (!pairA){
-      pairA = {value:value, format:format, at:now, cleared:false};
+      pairA = {value:value, raw:raw||value, format:format, at:now, cleared:!raw};
       renderPanel();
       setResult('info','2つ目を読み取ってください','1つ目: '+shortv(value));
       flash('info','1つ目',500); feedback('INFO');
@@ -259,7 +268,7 @@ function onCode(value, format){
     return;
   }
   if (m === 'master'){
-    if (nextIsMaster || !state.master){ setMaster(value); busyUntil = now + 600; return; }
+    if (nextIsMaster || !state.master){ setMaster(C.refForm(value, rules) || value); busyUntil = now + 600; return; }
     var ok2 = C.matches(state.master, value, rules, false);
     addHist({result: ok2?'OK':'NG', value:value, ref:state.master, format:format});
     judge(ok2, '読み取り: '+shortv(value)+'\nマスター: '+shortv(state.master));
@@ -269,7 +278,7 @@ function onCode(value, format){
   if (m === 'list'){
     if (listAddMode){
       if (C.findInList(state.list, value, rules) >= 0){ setResult('warn','登録済みです', value); flash('warn','登録済',600); feedback('WARN'); }
-      else { state.list.push({code:cut(value),label:''}); saveState(); setResult('info','リストに追加しました', value+'（'+state.list.length+'件）'); flash('info','追加',500); feedback('INFO'); }
+      else { state.list.push({code:cut(C.refForm(value, rules) || value),label:''}); saveState(); setResult('info','リストに追加しました', value+'（'+state.list.length+'件）'); flash('info','追加',500); feedback('INFO'); }
       renderPanel(); busyUntil = now + 400; return;
     }
     if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト」から登録してください'); feedback('WARN'); return; }
@@ -313,13 +322,15 @@ function judge(ok, sub){
 var lastNGsound = 0;
 function releaseHold(){
   holding = false; clearFlash(); $('result').classList.remove('hold');
-  scanGen++; tracker.reset(); busyUntil = Date.now() + 500; idleMessage();
+  // いま写っているコードは処理済みにする（枠から外すまで読み直さない）
+  scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 500; idleMessage();
+  hint('次の品物を写してください（いま写っているコードは、いったん枠の外に出すと読み直します）');
 }
 $('result').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
 
 /* ---------- カメラ映像からの判定（複数コード・安定化） ---------- */
 var NG_SETTLE = 350; // 不一致と決める前に、同じラベルの別のコードが見えるのを待つ時間
-function onFrame(results, gen){
+function onFrame(results, gen, w, h){
   if (gen !== scanGen) return;
   var now = Date.now();
   var present = tracker.frame(results, now);
@@ -328,41 +339,39 @@ function onFrame(results, gen){
     if (present.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。結果の欄をタップして確認してください'); }
     return;
   }
-  var fresh = present.filter(function(p){ return !p.accepted; });
-  if (state.mode === 'pair' && pairA && !pairA.cleared){
-    if (!results.length && now - tracker.lastAny >= 250) pairA.cleared = true;
-    else if (present.length && now - pairA.at > 2000) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
-  }
-  if (now < busyUntil || !fresh.length) return;
   var m = state.mode, rules = settings.rules;
+  if (m === 'pair' && pairA && !pairA.cleared){
+    // 1つ目のコードが枠から外れたら、2つ目を受け付ける（同じ値の2つ目も読めるように記録を消す）
+    if (now - tracker.lastSeenOf(pairA.raw) >= 250){ pairA.cleared = true; tracker.forget(pairA.raw); }
+    else if (now - pairA.at > 2000) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
+  }
+  var fresh = present.filter(function(p){ return !p.accepted; });
+  if (now < busyUntil || !fresh.length) return;
   var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   var oldest = function(list){ return list.reduce(function(a,b){ return a.first <= b.first ? a : b; }); };
+  var center = function(list){ return list.length > 1 ? C.pickCenter(list, w||0, h||0) : list[0]; };
+  var take = function(p){ acceptAll(); onCode(p.text, p.format, p.text); };
   if (m === 'pair'){
-    if (pairA && !pairA.cleared) return;
-    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。1つだけ入るように近づけてください'); return; }
-    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
+    if (!pairA) return take(center(fresh)); // 1つ目: 枠の中央に近いもの
+    if (!pairA.cleared) return;
+    var same = fresh.filter(function(p){ return C.matches(pairA.value, p.text, rules, true); });
+    if (same.length) return take(same[0]);
+    if (now - oldest(fresh).first < NG_SETTLE) return; // 同じラベルの別のコードを少し待つ
+    return take(center(fresh));
   }
-  if (m === 'master' && (nextIsMaster || !state.master)){
-    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。マスターにするコードだけを写してください'); return; }
-    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
-  }
-  if (m === 'master' || (m === 'list' && !listAddMode)){
+  if ((m === 'master' && (nextIsMaster || !state.master)) || (m === 'list' && listAddMode)) return take(center(fresh));
+  if (m === 'master' || m === 'list'){
     var hit = fresh.filter(function(p){ return m==='master' ? C.matches(state.master, p.text, rules, false) : C.findInList(state.list, p.text, rules) >= 0; });
     if (m === 'list' && hit.length > 1){ // 未チェックのものを優先
       var un = hit.filter(function(p){ var i = C.findInList(state.list, p.text, rules); return !state.checked[state.list[i].code]; });
       if (un.length) hit = un;
     }
-    if (hit.length){ acceptAll(); onCode(hit[0].text, hit[0].format); return; }
-    var o = oldest(fresh);
-    if (now - o.first < NG_SETTLE) return; // もう少し待つ
-    acceptAll(); onCode(o.text, o.format); return;
-  }
-  if (m === 'list' && listAddMode){
-    if (fresh.length > 1){ hint('枠の中にコードが'+fresh.length+'つあります。1つだけ写してください'); return; }
-    acceptAll(); onCode(fresh[0].text, fresh[0].format); return;
+    if (hit.length) return take(hit[0]);
+    if (now - oldest(fresh).first < NG_SETTLE) return; // もう少し待つ
+    return take(center(fresh));
   }
   // 読取のみ: 映っているものを全部記録
-  fresh.forEach(function(p){ tracker.accept(p.text); onCode(p.text, p.format); busyUntil = 0; });
+  fresh.forEach(function(p){ tracker.accept(p.text); busyUntil = 0; onCode(p.text, p.format); });
   busyUntil = now + 300;
 }
 
@@ -376,12 +385,14 @@ function initDecoder(){
   }
   return zxReady;
 }
-function readerOpts(){
-  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:false, tryDownscale:true,
+var frameNo = 0;
+// 白黒反転のコードも読むが、毎回だと遅くなるのでカメラは3回に1回だけ（写真はいつも）
+function readerOpts(invert){
+  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:!!invert, tryDownscale:true,
     maxNumberOfSymbols:4 };
 }
-function decodeAll(input){
-  return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts()); })
+function decodeAll(input, invert){
+  return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts(invert)); })
     .then(function(rs){
       var out = [], seen = {};
       (rs||[]).forEach(function(r){
@@ -490,9 +501,9 @@ $('btnSwitch').onclick = function(e){ e.stopPropagation(); if (!backCams.length 
   state.deviceId = next.deviceId; state.zoom = 1; saveState();
   startCamera().then(function(){ toast(next.label || 'カメラを切り替えました'); }); };
 $('btnPause').onclick = function(e){ e.stopPropagation(); unlockAudio(); setPaused(!paused); };
-function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.reset(); } }
+function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
 $('btnStart').onclick = function(e){ e.stopPropagation(); unlockAudio(); startCamera(); };
-$('cam').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
+$('cam').addEventListener('click', function(){ unlockAudio(); }); // NGの解除は結果の欄だけ（うっかり解除を防ぐ）
 
 var rvfcHandle = 0;
 function scheduleTick(id){
@@ -521,11 +532,11 @@ function tick(id){
   var img = ctx2d.getImageData(0, 0, cw, ch);
   decoding = true; lastDecodeAt = now;
   var gen = scanGen;
-  decodeAll(img).then(function(rs){
+  decodeAll(img, (++frameNo % 3) === 0).then(function(rs){
     decoding = false;
     if (id !== loopId) return;
     if (rs.length) lastFoundAt = Date.now();
-    onFrame(rs, gen);
+    onFrame(rs, gen, cw, ch);
     scheduleTick(id);
   }).catch(function(err){ decoding = false; console.error(err); setTimeout(function(){ scheduleTick(id); }, 300); });
 }
@@ -539,7 +550,7 @@ function releaseWake(){ if (wakeLock){ try{ wakeLock.release(); }catch(e){} wake
 
 /* 別のアプリから戻ったら自動でカメラを再開 */
 document.addEventListener('visibilitychange', function(){
-  if (document.visibilityState === 'hidden'){ if (stream) stopCamera(true); }
+  if (document.visibilityState === 'hidden'){ startToken++; starting = 0; stopCamera(true); flushHist(); }
   else { updateMute(); if (state.camOn) startCamera(); }
 });
 window.addEventListener('pageshow', function(e){ if (e.persisted && state.camOn && !stream) startCamera(); });
@@ -567,7 +578,7 @@ $('photo').addEventListener('change', function(){
   if (holding){ toast('NGを確認してから読み取ってください'); return; }
   setResult('info','写真を読み取り中…','');
   photoToImageData(f).catch(function(){ return f; }).then(function(img){
-    return decodeAll(img).then(function(rs){ return { rs:rs, w:img.width||0, h:img.height||0 }; });
+    return decodeAll(img, true).then(function(rs){ return { rs:rs, w:img.width||0, h:img.height||0 }; });
   }).then(function(o){
     var r = C.pickCenter(o.rs, o.w, o.h);
     if (r) onCode(r.text, r.format);
@@ -606,15 +617,15 @@ $('btnShare').onclick = function(){
 $('btnClearHist').onclick = function(){
   if (!history.length){ toast('履歴はありません'); return; }
   if (!confirm('履歴 '+history.length+' 件を消します。先に「CSVで共有」で残しておくと安心です。消しますか？')) return;
-  history = []; save(LS.hist, history); renderHist(); renderPanel(); toast('履歴を消しました');
+  history = []; flushHist(); renderHist(); renderPanel(); toast('履歴を消しました');
 };
 
 /* ---------- 設定シート ---------- */
 function openSheet(id){ $(id).classList.add('open'); scanGen++; }
 function closeSheets(){
-  if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'); renderPanel(); idleMessage(); }
+  if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'+dupNote()); renderPanel(); idleMessage(); }
   Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.classList.remove('open'); });
-  scanGen++; tracker.reset(); busyUntil = Date.now() + 400;
+  scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 400;
 }
 Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(b){ b.onclick = closeSheets; });
 Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.addEventListener('click', function(e){ if (e.target===s) closeSheets(); }); });
@@ -654,7 +665,7 @@ function updateTest(){
 }
 $('sheetSettings').addEventListener('change', function(e){ if (e.target.id !== 'importFile' && e.target.id !== 'sTest') readSettings(); });
 $('sheetSettings').addEventListener('input', function(e){ if (e.target.id==='sTest') updateTest(); });
-$('btnSettings').onclick = function(){ unlockAudio(); fillSettings(); openSheet('sheetSettings'); };
+$('btnSettings').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } fillSettings(); openSheet('sheetSettings'); };
 
 $('btnExport').onclick = function(){
   var data = JSON.stringify({ app:'code-scanner', version:APP_VERSION, settings:settings, list:state.list, master:state.master }, null, 1);
@@ -688,8 +699,14 @@ function renderListItems(){
 }
 function openList(){ syncListText(); $('btnListScanAdd').textContent = listAddMode ? 'スキャン追加をやめる' : 'スキャンで追加'; openSheet('sheetList'); }
 $('btnList').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } openList(); };
+var listDupLast = 0;
+function dupNote(){ return listDupLast ? '。同じコード'+listDupLast+'件は1つにまとめました' : ''; }
 function applyListText(){
-  var items = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
+  var raw = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
+  // 比べ方の設定で同じになるコードは1つにまとめる
+  var seenN = {}, items = [], dupN = 0;
+  raw.forEach(function(x){ var n = C.normalize(x.code, settings.rules, true); if (seenN[n]){ dupN++; return; } seenN[n] = 1; items.push(x); });
+  listDupLast = dupN;
   var keep = {}; items.forEach(function(x){ if (state.checked[x.code]) keep[x.code] = state.checked[x.code]; });
   state.list = items; state.checked = keep; saveState();
   listTextShown = $('listText').value;
@@ -698,7 +715,7 @@ function applyListText(){
 $('btnListSave').onclick = function(){
   var n = applyListText(); listAddMode = false; closeSheets();
   if (state.mode!=='list') setMode('list', true); else { renderPanel(); idleMessage(); }
-  toast('リスト '+n+'件を保存しました');
+  toast('リスト '+n+'件を保存しました'+dupNote());
 };
 $('btnListScanAdd').onclick = function(){
   applyListText(); var on = !listAddMode; closeSheets();
@@ -731,13 +748,15 @@ renderHist();
 setResult('info','読み込み中…','');
 updateMute();
 initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取り部品を準備できませんでした', String(e)); });
-function firstCam(){ if (state.camOn) startCamera(); else camMsg('カメラを使って読み取ります', true); }
+// 音を出すには最初に1回タップが必要なので、音ありの設定では「開始」ボタンを出す
+function startMsg(){ camMsg(settings.sound ? '「開始」を押すとカメラと音が使えます' : 'カメラを使って読み取ります', true); }
+function firstCam(){ if (state.camOn && !settings.sound) startCamera(); else startMsg(); }
 if (navigator.permissions && navigator.permissions.query){
-  navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn) startCamera(); else camMsg('カメラを使って読み取ります', true); }).catch(firstCam);
+  navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn && !settings.sound) startCamera(); else startMsg(); }).catch(firstCam);
 } else firstCam();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }
-window.__app = { onCode:onCode, onFrame:function(rs){ onFrame(rs, scanGen); }, setMode:setMode, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, tracker:tracker, get pairA(){ return pairA; } };
+window.__app = { onCode:onCode, onFrame:function(rs, w, h){ onFrame(rs, scanGen, w, h); }, setMode:setMode, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, tracker:tracker, get pairA(){ return pairA; } };
 })();

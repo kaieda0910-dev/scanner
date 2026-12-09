@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにするための仕組み（Service Worker）
  * ネットにつながれば最新を使い、3秒以内に返事がなければ保存分で開く。 */
 const PREFIX = 'code-scanner-';
-const CACHE = PREFIX + '2026.12.9-34cf5c';
+const CACHE = PREFIX + '2026.12.9-650d2f';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -22,7 +22,10 @@ self.addEventListener('fetch', (e) => {
   const scope = new URL(self.registration.scope);
   if (!url.pathname.startsWith(scope.pathname)) return;
   const fromNet = fetch(req).then((res) => {
-    if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    // 転送されたもの・エラーは保存しない
+    if (res && res.ok && !res.redirected && res.type === 'basic') {
+      const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+    }
     return res;
   });
   const fromCache = () => caches.match(req, { ignoreSearch: true })
@@ -31,7 +34,8 @@ self.addEventListener('fetch', (e) => {
     let done = false;
     const finish = (r) => { if (!done && r) { done = true; resolve(r); } };
     const timer = setTimeout(() => fromCache().then(finish), 3000);
-    fromNet.then((r) => { clearTimeout(timer); finish(r); })
+    // サーバーがエラーを返したときは、保存分があればそちらを使う
+    fromNet.then((r) => { clearTimeout(timer); if (r.ok) finish(r); else fromCache().then((c) => finish(c || r)); })
       .catch(() => { clearTimeout(timer); fromCache().then((r) => { if (r) finish(r); else if (!done) { done = true; resolve(Response.error()); } }); });
   }));
 });
