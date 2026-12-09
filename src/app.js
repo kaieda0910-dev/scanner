@@ -45,10 +45,10 @@ var state = {
   mode: ['pair','master','list','read'].indexOf(stLoaded.mode) >= 0 ? stLoaded.mode : 'pair',
   master: typeof stLoaded.master === 'string' ? stLoaded.master : null,
   list: C.sanitizeList(stLoaded.list),
-  checked: Object.assign(Object.create(null), (stLoaded.checked && typeof stLoaded.checked === 'object') ? stLoaded.checked : {}),
+  checked: (function(c){ var o = Object.create(null); if (c && typeof c === 'object') for (var k in c) if (own(c, k) && isFinite(+c[k]) && +c[k] > 0) o[k] = +c[k]; return o; })(stLoaded.checked),
   camOn: !!stLoaded.camOn, deviceId: typeof stLoaded.deviceId === 'string' ? stLoaded.deviceId : null,
   autoPicked: !!stLoaded.autoPicked, zoom: +stLoaded.zoom || 1, torch: !!stLoaded.torch,
-  showManual: !!stLoaded.showManual, listCodeCol: +stLoaded.listCodeCol || 1, listSkipHeader: !!stLoaded.listSkipHeader
+  showManual: !!stLoaded.showManual, homeTipShown: !!stLoaded.homeTipShown
 };
 function saveState(){ save(LS.state, state); }
 function saveSettings(){ save(LS.settings, settings); }
@@ -80,7 +80,7 @@ function flash(kind, text, ms){
 }
 function clearFlash(){ clearTimeout(flashTimer); $('flash').className=''; $('edge').className=''; }
 var toastTimer=null;
-function toast(msg){ var t=$('toast'); t.textContent=msg; t.className='show'; clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.className='';},2400); }
+function toast(msg, ms){ var t=$('toast'); t.textContent=msg; t.className='show'; clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.className='';}, ms||2400); }
 var hintTimer=null, hintAt=0;
 function hint(msg){
   var now = Date.now(); if ($('hint').textContent === msg && now - hintAt < 1500) return;
@@ -191,12 +191,12 @@ function renderPanel(){
     html = '<div class="slots">'+
       '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span>1つ目</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'読み取ってください')+'</div></div>'+
       '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">1つ目を取消</button>':'')+'</div><div class="val empty">'+(pairA?'読み取ってください':'1つ目のあと')+'</div></div></div>'+
-      '<div class="counts" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日のNG</span></div></div>';
+      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日のNG</span></div></div>';
   } else if (m === 'master'){
     var c2 = todayCounts('master');
     html = '<div class="slots"><div class="slot wide '+(nextIsMaster||!state.master?'next':'')+'"><div class="lab"><span>マスター（基準）</span><span style="display:flex;gap:6px"><button class="sbtn" id="btnMasterScan">'+(nextIsMaster?'変更をやめる':'読み取りで変更')+'</button><button class="sbtn" id="btnMasterType">入力</button></span></div>'+
       '<div class="val '+(state.master&&!nextIsMaster?'':'empty')+'">'+(nextIsMaster?'次に読み取ったコードがマスターになります':state.master?esc(shortv(state.master)):'最初に読み取ったコードがマスターになります')+'</div></div></div>'+
-      '<div class="counts" style="margin-top:6px"><div class="c-ok"><b>'+c2.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c2.NG+'</b><span>今日のNG</span></div></div>';
+      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c2.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c2.NG+'</b><span>今日のNG</span></div></div>';
   } else if (m === 'list'){
     var total = state.list.length, done = Object.keys(state.checked).length;
     if (listAddMode) html = '<div class="slot wide next"><div class="lab"><span>スキャンで追加中（'+total+'件）</span><button class="sbtn" id="btnAddEnd">追加を終わる</button></div><div class="val empty">読み取ったコードをリストに足していきます</div></div>';
@@ -232,7 +232,7 @@ function setMode(m, force){
   }
   state.mode = m; saveState();
   pairA = null; nextIsMaster = false; listAddMode = false;
-  scanGen++; tracker.reset(); lastTake = ''; busyUntil = Date.now() + 400;
+  scanGen++; tracker.reset(); label = null; busyUntil = Date.now() + 400;
   Array.prototype.forEach.call($('modes').children, function(b){ b.className = b.dataset.mode===m ? 'on' : ''; });
   renderPanel(); idleMessage(); clearFlash();
 }
@@ -284,7 +284,7 @@ function onCode(value, format, raw){
       renderPanel(); busyUntil = now + 400; return;
     }
     if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト」から登録してください'); feedback('WARN'); return; }
-    var idx = C.findInList(state.list, value, rules);
+    var idx = C.findInList(state.list, value, rules, function(i){ return own(state.checked, state.list[i].code); });
     if (idx < 0){
       addHist({result:'NG', value:value, format:format, note:'リストにない'});
       judge(false, 'リストにありません: '+shortv(value));
@@ -327,6 +327,7 @@ function releaseHold(){
   // いま写っているコードは処理済みにする（枠から外すまで読み直さない）
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 500; idleMessage();
   hint('次の品物へ（同じコードは一度枠の外へ）');
+  if (state.showManual) $('manualInput').focus(); // 外付けリーダーの入力を続けられるように
 }
 $('result').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
 
@@ -335,39 +336,53 @@ $('result').addEventListener('click', function(){ unlockAudio(); if (holding) re
 var PICK_SETTLE = 250;  // どれを読むか選ぶ前に待つ時間
 var NG_SETTLE = 500;    // 不一致と決める前に、同じラベルの一致するコードが見えるのを待つ時間
 var SETTLE_MAX = 1200;  // 待つのはここまで
-var lastTake = '';      // 最後に判定したコード。これが写っている間に出てきたコードは同じラベルのものとして読まない
+var LABEL_GONE = 1500;  // 2点照合で判定したラベルは、これだけ写らなくなるまで読み直さない
+var label = null;       // 最後に判定したラベル {texts: そのラベルで見えたコード, last: 最後に見えた時刻}
 function onFrame(results, gen, w, h){
   if (gen !== scanGen) return;
   var now = Date.now();
   var present = tracker.frame(results, now);
+  var m = state.mode, rules = settings.rules;
+  // 判定したラベルが写っている間に出てきたコード、少し途切れて戻ってきた同じコードは、同じラベルのものとして読まない
+  var inView = false;
+  if (label){
+    inView = results.some(function(r){ return label.texts[r.text]; });
+    if (inView) label.last = now;
+    else if (now - label.last > (m === 'pair' ? LABEL_GONE : tracker.gapMs)) label = null; // マスター・リストは同じコードの次の品物をすぐ読めるように
+  }
+  if (label) present.forEach(function(p){
+    if (!p.accepted && (inView || label.texts[p.text])){ tracker.accept(p.text); p.accepted = true; label.texts[p.text] = 1; }
+  });
   var fresh = present.filter(function(p){ return !p.accepted; });
-  var sameLabel = lastTake && now - tracker.lastSeenOf(lastTake) < 300;
-  if (!sameLabel) lastTake = '';
   var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   if (holding){
-    // NGで止まっている間に、別のコードを読んだらもう一度知らせる
-    if (fresh.length && !sameLabel && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認した・次へ」を押してください'); }
-    if (sameLabel) acceptAll();
+    // NGで止まっている間に、別の品物のコードを読んだらもう一度知らせる
+    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認した・次へ」を押してください'); }
     return;
   }
-  var m = state.mode, rules = settings.rules;
   if (m === 'pair' && pairA && !pairA.cleared){
     // 1つ目のコードが枠から外れたら、2つ目を受け付ける
     if (now - tracker.lastSeenOf(pairA.raw) >= Math.max(tracker.gapMs, 600)){
-      pairA.cleared = true; lastTake = ''; sameLabel = false;
-      // まだ写っているコードは1つ目のラベルのものではないので、読み直せるようにする
-      present.forEach(function(p){ tracker.forget(p.text); });
+      // 1つ目のラベルの他のコード（JANなど）はそのまま読まない。それ以外はもう一度読めるようにする
+      var sib = label ? label.texts : {};
+      present.forEach(function(p){ if (!sib[p.text]) tracker.forget(p.text); });
       tracker.forget(pairA.raw);
+      pairA.cleared = true; pairA.clearedAt = now; label = null;
       return;
     }
     if (now - pairA.at > 2000 && fresh.length) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
   }
-  if (sameLabel){ acceptAll(); return; } // 判定したラベルにある別のコード
+  if (m === 'pair' && pairA && pairA.cleared && !fresh.length && present.length && now - pairA.clearedAt > 1500)
+    hint('2つ目が読めないときは、いったん枠の外に出してから写してください');
   if (now < busyUntil || !fresh.length) return;
   var waited = now - fresh.reduce(function(a, p){ return Math.min(a, p.first); }, now);
   var settled = function(ms){ return waited >= SETTLE_MAX || (waited >= ms && !tracker.pending(now)); };
   var center = function(list){ return list.length > 1 ? (w ? C.pickCenter(list, w, h) : list[0]) : list[0]; };
-  var take = function(p){ acceptAll(); lastTake = p.text; onCode(p.text, p.format, p.text); };
+  var take = function(p){
+    acceptAll(); label = { texts: Object.create(null), last: now };
+    present.forEach(function(q){ label.texts[q.text] = 1; });
+    onCode(p.text, p.format, p.text);
+  };
   if (m === 'pair'){
     if (!pairA){ if (settled(PICK_SETTLE)) take(center(fresh)); return; } // 1つ目: 枠の中央に近いもの
     if (!pairA.cleared) return;
@@ -379,9 +394,10 @@ function onFrame(results, gen, w, h){
   if (m === 'master' || m === 'list'){
     var picking = (m === 'master' && (nextIsMaster || !state.master)) || (m === 'list' && listAddMode);
     if (!picking){
+      var isDone = function(i){ return own(state.checked, state.list[i].code); };
       var hit = fresh.filter(function(p){ return m==='master' ? C.matches(state.master, p.text, rules, false) : C.findInList(state.list, p.text, rules) >= 0; });
       if (m === 'list' && hit.length > 1){ // 未チェックのものを優先
-        var un = hit.filter(function(p){ var i = C.findInList(state.list, p.text, rules); return !own(state.checked, state.list[i].code); });
+        var un = hit.filter(function(p){ return !isDone(C.findInList(state.list, p.text, rules, isDone)); });
         if (un.length) hit = un;
       }
       if (hit.length) return take(hit[0]);
@@ -403,7 +419,7 @@ function initDecoder(){
   }
   return zxReady;
 }
-var frameNo = 0;
+var frameNo = 0, invertUntil = 0;
 // 白黒反転のコードも読むが、毎回だと遅くなるのでカメラは3回に1回だけ（写真はいつも）
 function readerOpts(invert){
   return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:!!invert, tryDownscale:true, textMode:'Plain',
@@ -412,9 +428,10 @@ function readerOpts(invert){
 function decodeAll(input, invert){
   return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts(invert)); })
     .then(function(rs){
-      var out = [], seen = {};
+      var out = [], seen = Object.create(null);
       (rs||[]).forEach(function(r){
         if (r.isValid === false || !r.text) return;
+        if (r.isInverted) invertUntil = Date.now() + 3000; // 白黒反転のコードが見えたら、しばらく毎回反転も試す
         var a = C.acceptResult(r.text, r.format); if (!a || seen[a.text]) return;
         seen[a.text] = 1; a.position = r.position; out.push(a);
       });
@@ -469,9 +486,11 @@ function startCamera(){
     var home = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     var msg;
     if (stream && n === 'NotAllowedError') msg = '映像を始められませんでした。「もう一度」を押してください。'; // 許可はあるが再生できなかった
-    else if (n === 'NotAllowedError') msg = home
-      ? 'カメラが許可されていません。iPhoneの「設定」→「Safari」→「カメラ」を「許可」にしてから、「もう一度」を押してください。'
-      : 'カメラが許可されていません。アドレスバーの「ぁあ」→「Webサイトの設定」→「カメラ」を「許可」にしてから、「もう一度」を押してください。';
+    else if (n === 'NotAllowedError'){
+      msg = 'カメラが許可されていません。iPhoneの「設定」→「アプリ」→「Safari」→「カメラ」を「許可」にしてから、下のボタンを押してください（古いiOSは「設定」→「Safari」→「カメラ」）。'
+        + (home ? '' : 'アドレスバー左のボタン→「Webサイトの設定」→「カメラ」でも変えられます。');
+      camMsg(msg, true, 'ページを読み込み直す'); needReload = true; idleMessage(); return;
+    }
     else if (n === 'NotReadableError' || n === 'AbortError') msg = 'ほかのアプリがカメラを使っています。そのアプリを閉じてから「もう一度」を押してください。';
     else if (n === 'NotFoundError' || n === 'OverconstrainedError') msg = 'カメラが見つかりません。「手入力」か「写真・スクショから読む」を使ってください。';
     else msg = 'カメラを起動できませんでした。「もう一度」を押してください。';
@@ -529,7 +548,8 @@ $('btnSwitch').onclick = function(e){ e.stopPropagation(); if (!backCams.length 
   startCamera().then(function(){ toast(next.label || 'カメラを切り替えました'); }); };
 $('btnPause').onclick = function(e){ e.stopPropagation(); unlockAudio(); setPaused(!paused); };
 function setPaused(p){ paused = p; $('cam').classList.toggle('paused', p); $('btnPause').textContent = p ? '再開' : '一時停止'; $('btnPause').classList.toggle('on', p); if (!p){ scanGen++; tracker.acceptAll(); } }
-$('btnStart').onclick = function(e){ e.stopPropagation(); unlockAudio(); startCamera(); };
+var needReload = false;
+$('btnStart').onclick = function(e){ e.stopPropagation(); if (needReload){ location.reload(); return; } unlockAudio(); startCamera(); };
 $('cam').addEventListener('click', function(){ unlockAudio(); }); // NGの解除は結果の欄だけ（うっかり解除を防ぐ）
 
 var rvfcHandle = 0;
@@ -561,7 +581,7 @@ function tick(id){
   catch(e){ setTimeout(function(){ scheduleTick(id); }, 200); return; } // 画面の切り替え中などは次で
   decoding = true; lastDecodeAt = now;
   var gen = scanGen;
-  decodeAll(img, (++frameNo % 3) === 0).then(function(rs){
+  decodeAll(img, (++frameNo % 3) === 0 || Date.now() < invertUntil || tracker.pending(Date.now())).then(function(rs){
     decoding = false;
     if (id !== loopId) return;
     if (rs.length) lastFoundAt = Date.now();
@@ -685,6 +705,7 @@ function readSettings(){
   settings.formats = Array.prototype.map.call(document.querySelectorAll('#fmts input:checked'), function(i){ return i.value; });
   if (!settings.formats.length) toast('コードが1つも選ばれていないので、すべて読みます');
   $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
+  settings = C.sanitizeSettings(settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000;
   saveSettings(); updateTest(); renderRuleBadge(); updateMute();
   if (settings.wake && stream) requestWake(); if (!settings.wake) releaseWake();
 }
@@ -776,7 +797,7 @@ showManual(state.showManual);
 renderHist();
 setResult('info','読み込み中…','');
 updateMute();
-initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取り部品を準備できませんでした', String(e)); });
+initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取りの準備ができませんでした','ページを読み込み直してください'); });
 // 音を出すには最初に1回タップが必要なので、音ありの設定では「開始」ボタンを出す
 function startMsg(){ camMsg('「開始」を押すとカメラ'+(settings.sound?'と音':'')+'が使えます。カメラの確認が出たら「許可」を押してください。', true); }
 function firstCam(){ if (state.camOn && !settings.sound) startCamera(); else startMsg(); }
@@ -784,6 +805,13 @@ if (navigator.permissions && navigator.permissions.query){
   navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn && !settings.sound) startCamera(); else startMsg(); }).catch(firstCam);
 } else firstCam();
 
+// リストや履歴が消されにくくする
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
+// Safariで開いているときは、ホーム画面に追加する案内を1回だけ出す（7日使わないと保存データが消されることがあるため）
+if (!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) && !state.homeTipShown){
+  state.homeTipShown = true; saveState();
+  setTimeout(function(){ toast('共有ボタン→「ホーム画面に追加」で使うと、リストや履歴が消えにくくなります', 6000); }, 2500);
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }

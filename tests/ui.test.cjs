@@ -76,6 +76,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   await frame([['4901234567894', 'EAN13']], 5); await frame([['4901234567894', 'EAN13'], ['MST-1', 'QRCode']], 10);
   ok(JSON.stringify(newHist(n0)) === '[["OK","MST-1"]]', 'マスター: 一致するコードが遅れて読めてもOK ' + JSON.stringify(newHist(n0)));
   await empty();
+  // マスター: 同じコードの品物を続けて読む（約1秒あけて）→ 2回ともOK
+  n0 = A.history.length;
+  await frame([['MST-1', 'QRCode']], 4); await empty(); await frame([['MST-1', 'QRCode']], 4);
+  ok(JSON.stringify(newHist(n0)) === '[["OK","MST-1"],["OK","MST-1"]]', 'マスター: 同じコードの品物を続けて読める ' + JSON.stringify(newHist(n0)));
+  await empty();
   // 一致しないものだけ → 少し待ってからNG
   await frame([['ZZZ-9', 'Code128']], 1, 10);
   ok(!cls().includes('ng'), '1フレームだけではNGにしない');
@@ -103,6 +108,12 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   await frame([['4901234567894', 'EAN13']], 2); await frame([['4901234567894', 'EAN13'], ['P123,LOT-A', 'QRCode']], 6); await empty(); await empty();
   ok(newHist(n0).length === 0 && A.pairA, '2点: 1枚のラベルだけでは判定しない ' + JSON.stringify(newHist(n0)));
   d.querySelector('[data-mode=read]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500);
+  // 2点: QRを1つ目にしたあと、同じラベルのJANだけが写り続けても2つ目にしない
+  await framePos([['P9,LOT', 'QRCode', pos(200, 100)], ['4901234567894', 'EAN13', pos(260, 100)]], 7);
+  ok(A.pairA && A.pairA.value === 'P9,LOT', '2点: QRが1つ目');
+  n0 = A.history.length; await frame([['4901234567894', 'EAN13']], 25);
+  ok(newHist(n0).length === 0, '2点: 1つ目のラベルのJANだけ残っても判定しない ' + JSON.stringify(newHist(n0)));
+  d.querySelector('[data-mode=read]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500); await empty();
   // 2点: 読み取りが一瞬途切れても、同じラベルを2つ目にしない
   await frame([['LBL-1', 'QRCode']], 6); ok(A.pairA && A.pairA.value === 'LBL-1', '2点: 1つ目');
   await frame([], 4, 80); await frame([['LBL-1', 'QRCode']], 6);
@@ -113,8 +124,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   // 2点: 2枚のラベルを並べたまま → 1つ目を外せば、残っている2つ目を読む
   await framePos([['SIDE-A', 'QRCode', pos(200, 100)], ['SIDE-B', 'QRCode', pos(380, 100)]], 6);
   ok(A.pairA && A.pairA.value === 'SIDE-A', '2点: 並んだラベルの中央の方が1つ目');
-  await frame([['SIDE-B', 'QRCode']], 22);
-  ok(cls().includes('ng'), '2点: 1つ目を外せば、残っていた2つ目を読む');
+  await frame([['SIDE-B', 'QRCode']], 30);
+  ok(!cls().includes('ng') && /いったん枠の外/.test($('hint').textContent), '2点: 1つ目と並んでいた2つ目は、同じラベルの別コードかもしれないので案内を出す');
+  await empty(); await frame([['SIDE-B', 'QRCode']], 12);
+  ok(cls().includes('ng'), '2点: 2つ目を写し直せば読む');
   $('tapNote').click(); await empty();
   // 比べる部分（読み取った値だけから取り出す）
   d.querySelector('[data-mode=master]').click(); await sleep(450);

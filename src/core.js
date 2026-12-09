@@ -52,10 +52,12 @@
     return v;
   }
 
+  // 全角英数字・記号を半角に
+  function toHalf(v) {
+    return v.replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); }).replace(/　/g, ' ');
+  }
   function strip(v, r) {
-    // 全角英数字を半角に
-    v = v.replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
-         .replace(/　/g, ' ');
+    v = toHalf(v);
     if (r.ignoreSpaces) v = v.replace(/[\s\-_‐-―−ー]/g, '');
     else v = v.trim();
     return v;
@@ -64,7 +66,7 @@
   // noExtract = true のときは「比べる部分」の取り出しをしない（登録済みの基準値など）
   function normalize(value, rules, noExtract) {
     var r = withDefaults(rules);
-    var v = clean(value);
+    var v = toHalf(clean(value));
     // 区切り文字で分けるときは先に分ける（区切りがハイフンでも使えるように）。
     // 文字位置で取り出すときは、空白・ハイフンを除いてから数える。
     if (noExtract || r.extract === 'none') v = strip(v, r);
@@ -140,14 +142,16 @@
   }
 
   // リストから一致する項目を探す。完全一致を優先し、なければ一番長いコードの項目。
-  function findInList(list, value, rules) {
-    var r = withDefaults(rules), y = normalize(value, r), best = -1, bestLen = -1;
+  // isDone(i) を渡すと、同じように一致する項目が複数あるときはチェックしていない方を選ぶ
+  function findInList(list, value, rules, isDone) {
+    var r = withDefaults(rules), y = normalize(value, r), exact = -1, best = -1, bestLen = -1;
+    var done = function (i) { return isDone ? !!isDone(i) : false; };
     for (var i = 0; i < list.length; i++) {
       var x = normalize(list[i].code, r, true);
-      if (x && x === y) return i;
-      if (matches(list[i].code, value, r, false) && x.length > bestLen) { best = i; bestLen = x.length; }
+      if (x && x === y) { if (!done(i)) return i; if (exact < 0) exact = i; continue; }
+      if (matches(list[i].code, value, r, false) && (x.length > bestLen || (x.length === bestLen && done(best) && !done(i)))) { best = i; bestLen = x.length; }
     }
-    return best;
+    return exact >= 0 ? exact : best;
   }
 
   // GS1 のチェックデジット（JAN・ITF-14 など）

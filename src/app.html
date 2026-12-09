@@ -79,6 +79,7 @@ main{flex:1;display:flex;flex-direction:column;gap:7px;padding:7px 10px 8px;min-
 .histhead{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--dim);flex-shrink:0}
 .histhead.warnfull #histTitle{color:var(--warn);font-weight:700}
 .histhead .acts{display:flex;gap:6px}
+.histhead .btnlike{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:9px;min-height:44px;padding:0 12px;font-size:13px;font-weight:700}
 .histhead button{background:var(--panel);border:1px solid var(--line);border-radius:9px;min-height:44px;padding:0 12px;font-size:13px;font-weight:700}
 #hist{flex:1;overflow-y:auto;min-height:44px;display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}
 .h{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:9px;padding:7px 9px;font-size:12.5px}
@@ -121,7 +122,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 .hidden{display:none!important}
 #haptic{position:absolute;left:-9999px}
 @media (max-height:600px){ #result .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} }
-@media (max-height:700px){ #cam{height:24dvh;min-height:140px} .counts{gap:4px;margin-top:4px} .counts div{padding:4px 6px} #result .head{font-size:26px} .counts b{font-size:17px} }
+@media (max-height:700px){ #cam{height:24dvh;min-height:120px} .counts.today{display:none} .slot{padding:6px 8px} #panel{flex-shrink:1;min-height:0} .counts{gap:4px;margin-top:4px} .counts div{padding:4px 6px} #result .head{font-size:26px} .counts b{font-size:17px} }
 </style>
 </head>
 <body>
@@ -153,7 +154,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
   <div id="camMsg">
     <div id="camMsgText">カメラを使って読み取ります</div>
     <button class="big" id="btnStart">開始</button>
-    <label class="link" style="font-size:14px;min-height:44px;display:inline-flex;align-items:center">写真・スクショから読む<input type="file" id="photo" accept="image/*" class="hidden"></label>
+    <label class="link" for="photo" style="font-size:14px;min-height:44px;display:inline-flex;align-items:center">写真・スクショから読む</label>
   </div>
 </section>
 
@@ -164,7 +165,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
     <input id="manualInput" type="text" inputmode="text" enterkeyhint="done" placeholder="手入力（外付けリーダーもここ）" autocapitalize="off" autocorrect="off" spellcheck="false">
     <button type="submit">確定</button>
   </form>
-  <div class="histhead" id="histHead"><span id="histTitle">履歴</span><div class="acts"><button id="btnManual">手入力</button><button id="btnShare">CSVで共有</button></div></div>
+  <div class="histhead" id="histHead"><span id="histTitle">履歴</span><div class="acts"><label class="btnlike" for="photo">写真</label><button id="btnManual">手入力</button><button id="btnShare">CSVで共有</button></div></div>
   <div id="hist"></div>
 </main>
 
@@ -230,6 +231,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 </div></div>
 
 <div id="edge"></div>
+<input type="file" id="photo" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
 <div id="toast"></div>
 <label id="haptic"><input type="checkbox" switch id="hapticBox"></label>
 

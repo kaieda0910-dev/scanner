@@ -15,6 +15,8 @@ ok(C.sanitizeList([{ code: 'constructor' }, { code: 'constructor' }]).length ===
 ok(C.parseList(Array.from({ length: C.LIST_MAX + 10 }, (_, i) => 'C' + i).join('\n')).length === C.LIST_MAX, 'リストは上限まで');
 ok(C.matches('ABCD', 'XXABCDYY', { compare: 'exact', extract: 'range', rangeStart: 3, rangeLength: 4 }, false), '基準はそのまま、読み取りから取り出して比べる');
 ok(!C.matches('MST-1-LOT9-XYZ', 'MST1', { compare: 'contains' }, false), '含む: 逆向きは一致にしない');
+ok(C.normalize('ＡＢ，１２', { extract: 'split', splitChar: ',', splitIndex: 2 }) === '12', '全角の区切り文字でも分けられる');
+ok(C.findInList([{ code: 'A-1' }, { code: 'a1' }], 'A1', {}, i => i === 0) === 1, '同じになる項目が2つあれば、チェックしていない方');
 const t = new C.Tracker(800);
 t.frame([{ text: 'M' }], 0); t.frame([], 100); ok(t.frame([{ text: 'M' }], 900).length === 0, '離れた2回の誤読は確定しない');
 t.frame([{ text: 'G' }], 1000); ok(t.frame([{ text: 'G' }], 1080)[0].first === 1080, '続けて2回で確定（確定時刻つき）');
