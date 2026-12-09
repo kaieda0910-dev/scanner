@@ -24,7 +24,8 @@
 
   // 改行やタブ、制御文字（GS など）を取り除く
   function clean(raw) {
-    return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    // GS1・業界ラベルの区切り記号（GS/RS/FS）は | にして、区切り文字で分けられるようにする
+    return String(raw == null ? '' : raw).replace(/[\u001c-\u001e]/g, '|').replace(/[\u0000-\u001f\u007f]/g, '').trim();
   }
 
   function unescapeSplit(ch) {
@@ -117,13 +118,15 @@
     out.push(cur);
     return out.map(function (c) { return c.trim(); });
   }
+  var LIST_MAX = 5000;
   function parseList(text, opts) {
     opts = opts || {};
     var col = Math.max(1, parseInt(opts.codeCol, 10) || 1) - 1;
-    var out = [], seen = {};
+    var out = [], seen = Object.create(null);
     var lines = String(text || '').split(/\r?\n/);
     if (opts.skipHeader) lines = lines.slice(1);
     lines.forEach(function (line) {
+      if (out.length >= LIST_MAX) return; // 多すぎると保存できないので上限
       var t = String(line).replace(/[\u0000-\u0008\u000a-\u001f\u007f]/g, '').trim();
       if (!t) return;
       var cells = splitRow(t);
@@ -161,6 +164,8 @@
     if (!t) return null;
     if (/^ITF/.test(f)) { if (!/^\d{14}$/.test(t) || !gs1Valid(t)) return null; }
     if (f === 'UPCA' && /^0\d{12}$/.test(t)) t = t.slice(1);
+    // NW-7 の前後のスタート・ストップ文字（A〜D）は、比べるときの邪魔になるので外す
+    if (f === 'Codabar' && /^[A-D].+[A-D]$/i.test(t)) t = t.slice(1, -1);
     return { text: t, format: f };
   }
 
@@ -211,7 +216,7 @@
   // ・続けて（confirmMs 以内に）2回見えたコードだけを「映っている」とみなす（誤読を減らす）
   // ・一度受け付けた値は、いったん画面から gapMs 消えるまで受け付けない
   function Tracker(gapMs, confirmMs) {
-    this.gapMs = gapMs; this.confirmMs = confirmMs || 300; this.seen = {}; this.lastAny = 0;
+    this.gapMs = gapMs; this.confirmMs = confirmMs || 300; this.seen = Object.create(null); this.lastAny = 0;
   }
   // results: [{text, format, position}] 1フレーム分。戻り値: いま安定して映っているコード一覧
   Tracker.prototype.frame = function (results, now) {
@@ -239,7 +244,12 @@
   Tracker.prototype.acceptAll = function () { for (var k in this.seen) this.seen[k].accepted = true; };
   Tracker.prototype.forget = function (text) { delete this.seen[text]; };
   Tracker.prototype.lastSeenOf = function (text) { return this.seen[text] ? this.seen[text].last : 0; };
-  Tracker.prototype.reset = function () { this.seen = {}; };
+  Tracker.prototype.reset = function () { this.seen = Object.create(null); };
+  // まだ確定していないが、いま見え始めているコードがあるか（同じラベルの別のコードを待つため）
+  Tracker.prototype.pending = function (now) {
+    for (var k in this.seen) { var e = this.seen[k]; if (!e.confirmedAt && e.hits && now - e.last < 300) return true; }
+    return false;
+  };
 
   // 保存データ・読み込みデータの確認
   var FORMAT_NAMES = ['QRCode','MicroQRCode','RMQRCode','EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','Code39','Code93','ITF','Codabar','DataMatrix','PDF417','DataBar','DataBarExp','Aztec'];
@@ -248,6 +258,7 @@
     if (!s || typeof s !== 'object') return out;
     ['holdNG', 'sound', 'vibrate', 'wake'].forEach(function (k) { if (typeof s[k] === 'boolean') out[k] = s[k]; });
     ['nextDelay', 'gap', 'pairTimeout'].forEach(function (k) { var n = parseFloat(s[k]); if (isFinite(n) && n >= 0 && n <= 600) out[k] = n; });
+    if (out.gap != null) out.gap = Math.min(10, Math.max(0.2, out.gap)); // 短すぎると読み取りが確定しなくなる
     if (Array.isArray(s.formats)) {
       var f = s.formats.map(function (x) { return x === 'Code39' ? 'Code39Std' : x; }).filter(function (x) { return FORMAT_NAMES.indexOf(x) >= 0; });
       if (f.length) out.formats = f.filter(function (x, i) { return f.indexOf(x) === i; });
@@ -262,7 +273,7 @@
   }
   function sanitizeList(list) {
     if (!Array.isArray(list)) return [];
-    var seen = {};
+    var seen = Object.create(null);
     return list.filter(function (x) { return x && (typeof x.code === 'string' || typeof x.code === 'number'); })
       .map(function (x) { return { code: clean(x.code).slice(0, 512), label: clean(x.label || '').slice(0, 200) }; })
       .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; });
@@ -280,7 +291,7 @@
     normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
     toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
     gs1Valid: gs1Valid, acceptResult: acceptResult, refForm: refForm, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
-    FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART,
+    FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART, LIST_MAX: LIST_MAX,
     RESULT_LABEL: RESULT_LABEL, MODE_LABEL: MODE_LABEL
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

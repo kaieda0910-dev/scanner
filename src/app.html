@@ -56,7 +56,7 @@ main{flex:1;display:flex;flex-direction:column;gap:7px;padding:7px 10px 8px;min-
 #result.ng{border-color:var(--ng);background:rgba(255,59,78,.16)} #result.ng .head{color:var(--ng)}
 #result.warn{border-color:var(--warn);background:rgba(255,176,32,.14)} #result.warn .head{color:var(--warn)}
 #result.info .head{color:var(--accent)}
-#result .tapnote{display:none;margin-top:6px;font-size:14px;font-weight:700;background:var(--ng);color:#fff;border-radius:10px;padding:10px;text-align:center}
+#result .tapnote{display:none;margin-top:6px;font-size:18px;font-weight:800;background:#fff;color:var(--ng);border:3px solid var(--ng);border-radius:12px;padding:10px;min-height:48px;text-align:center}
 #result.hold .tapnote{display:block}
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .slot{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
@@ -120,6 +120,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
 #toast.show{opacity:1}
 .hidden{display:none!important}
 #haptic{position:absolute;left:-9999px}
+@media (max-height:600px){ #result .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} }
 @media (max-height:700px){ #cam{height:24dvh;min-height:140px} .counts{gap:4px;margin-top:4px} .counts div{padding:4px 6px} #result .head{font-size:26px} .counts b{font-size:17px} }
 </style>
 </head>
@@ -152,12 +153,12 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
   <div id="camMsg">
     <div id="camMsgText">カメラを使って読み取ります</div>
     <button class="big" id="btnStart">開始</button>
-    <label class="link" style="font-size:13px">写真から読み取る<input type="file" id="photo" accept="image/*" capture="environment" class="hidden"></label>
+    <label class="link" style="font-size:14px;min-height:44px;display:inline-flex;align-items:center">写真・スクショから読む<input type="file" id="photo" accept="image/*" class="hidden"></label>
   </div>
 </section>
 
 <main>
-  <div id="result" class="info"><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><div class="tapnote" id="tapNote">確認したらここをタップして次へ</div></div>
+  <div id="result" class="info"><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><div class="tapnote" id="tapNote" role="button">確認した・次へ</div></div>
   <div id="panel"></div>
   <form id="manual" autocomplete="off" class="hidden">
     <input id="manualInput" type="text" inputmode="text" enterkeyhint="done" placeholder="手入力（外付けリーダーもここ）" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -172,7 +173,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
   <h2>設定 <button class="icon-btn" data-close>閉じる</button></h2>
   <h3>照合のしかた</h3>
   <div class="group">
-    <div class="row">比べ方<select id="sCompare"><option value="exact">完全に一致</option><option value="contains">どちらかに含まれる</option><option value="prefix">先頭が一致</option></select></div>
+    <div class="row">比べ方<select id="sCompare"><option value="exact">完全に一致</option><option value="contains">含まれていれば一致</option><option value="prefix">先頭が一致</option></select></div>
     <div class="row">空白・ハイフンを無視<input type="checkbox" id="sIgnoreSpaces"></div>
     <div class="row">大文字・小文字を区別しない<input type="checkbox" id="sIgnoreCase"></div>
     <div class="row">先頭の0を無視<input type="checkbox" id="sIgnoreZeros"></div>
@@ -180,18 +181,18 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:1px solid va
     <div class="row hidden" id="rowSplit">区切り文字 <input type="text" id="sSplitChar" style="width:60px"> の <input type="number" id="sSplitIndex" min="1"> 番目</div>
     <div class="row hidden" id="rowRange"><span><input type="number" id="sRangeStart" min="1"> 文字目から</span><span><input type="number" id="sRangeLength" min="0"> 文字（0=最後まで）</span></div>
   </div>
-  <p class="note">「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。マスター照合とリスト照合では「読み取った値がマスター（リストのコード）を含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターやリストに読み取りで登録したときは、取り出した部分を登録します（手で入れた値やリストの文字はそのまま使います）。2点照合では両方から取り出します。取り出せないときは全体で比べます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</p>
+  <p class="note">「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。マスター照合とリスト照合では「読み取った値がマスター（リストのコード）を含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターやリストに読み取りで登録したときは、取り出した部分を登録します（手で入れた値やリストの文字はそのまま使います）。2点照合では両方から取り出します。取り出せないときは全体で比べます。業界ラベルなどの区切り記号（GS/RS）は「|」として扱うので、区切り文字に「|」を指定すると分けられます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</p>
   <div class="row" style="border-radius:12px;margin-top:8px;border:1px solid var(--line)">試す: <input type="text" id="sTest" placeholder="値を入れると比べる部分を表示" style="max-width:62%"></div>
   <div class="note" id="sTestOut"></div>
 
   <h3>動き</h3>
   <div class="group">
-    <div class="row">NGのとき止めて確認させる<input type="checkbox" id="sHoldNG"></div>
+    <div class="row">NGのとき止める（「次へ」で再開）<input type="checkbox" id="sHoldNG"></div>
     <div class="row">2点照合: OK後に次へ進むまで（秒）<input type="number" id="sNextDelay" min="0" step="0.5"></div>
     <div class="row">2点照合: 1つ目を取り消すまで（秒、0=取り消さない）<input type="number" id="sPairTimeout" min="0" step="5"></div>
-    <div class="row">同じコードを再び読むまでの間（秒）<input type="number" id="sGap" min="0.2" step="0.1"></div>
+    <div class="row">同じコードを続けて読まない時間（秒）<input type="number" id="sGap" min="0.2" step="0.1"></div>
     <div class="row">音を鳴らす<input type="checkbox" id="sSound"></div>
-    <div class="row">振動（対応機種のみ）<input type="checkbox" id="sVibrate"></div>
+    <div class="row">振動（iPhoneでは効かないことがあります）<input type="checkbox" id="sVibrate"></div>
     <div class="row">カメラ中は画面を消さない<input type="checkbox" id="sWake"></div>
   </div>
   <p class="note">音は最初に画面を1回タップすると出るようになります（iPhoneの決まり）。iOS 17以降はマナーモードでも鳴らします。<br>ホーム画面から開いたときに画面が暗くなる場合は、iPhoneの「設定」→「画面表示と明るさ」→「自動ロック」を長めにしてください。</p>

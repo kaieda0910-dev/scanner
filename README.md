@@ -27,6 +27,7 @@ GitHubのページで「Add file」→「Upload files」から、次のファイ
 ```
 npm install zxing-wasm@3.1.8 pngjs jsdom
 node tools/build.mjs node_modules/zxing-wasm
+node tests/core.test.cjs
 DEPS=. node tests/decode.test.mjs
 DEPS=. node tests/ui.test.cjs
 ```

@@ -54,45 +54,68 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   d.querySelector('#sheetSettings [data-close]').click();
   manual('MST-1,10,LOT5'); ok(cls().startsWith('ok'), 'QR中身の1番目でOK');
   $('btnSettings').click(); $('sExtract').value = 'none'; $('sheetSettings').dispatchEvent(new w.Event('change')); d.querySelector('#sheetSettings [data-close]').click();
-  // カメラ: 1枚のラベルにQR（一致）とJAN（不一致）が両方映る → OKだけになる
-  const frame = async (codes, n = 3, gap = 80) => { for (let i = 0; i < n; i++) { A.onFrame(codes.map(t => ({ text: t[0], format: t[1] }))); await sleep(gap); } };
-  await sleep(500);
-  const before = A.history.length;
-  await frame([['MST-1', 'QRCode'], ['4901234567894', 'EAN13']], 6);
-  const added = A.history.slice(0, A.history.length - before);
-  ok(added.length === 1 && added[0].result === 'OK', 'マスター: 2コードのラベルで一致の方だけ採用 ' + JSON.stringify(added.map(h => h.result)));
-  // 一致しないものだけ → 少し待ってからNG
-  await frame([], 8); await frame([['ZZZ-9', 'Code128']], 1, 10);
-  ok(!cls().includes('ng'), '1フレームだけではNGにしない');
-  await frame([], 12, 80); await frame([['ZZZ-8', 'Code128']], 2, 80);
-  ok(!cls().includes('ng'), '確定してすぐにはNGにしない（同じラベルの別コードを待つ）');
-
-  await frame([['ZZZ-9', 'Code128']], 8, 80);
-  ok(cls().includes('ng'), '安定して映った不一致はNG ' + cls() + ' ' + $('resHead').textContent + JSON.stringify(A.history.slice(0,2))); 
-  const ngCount = A.history.filter(h => h.result === 'NG').length;
-  await frame([['ZZZ-9', 'Code128']], 3); ok(A.history.filter(h => h.result === 'NG').length === ngCount, 'NG停止中は記録しない');
-  $('result').click();
-  // 2点照合: 2コードあるラベルは1つ目にしない
-  d.querySelector('[data-mode=pair]').click(); await sleep(500);
+  // ---- カメラ（1フレーム約80ms） ----
+  const frame = async (codes, n = 3, gap = 80) => { for (let i = 0; i < n; i++) { A.onFrame(codes.map(t => ({ text: t[0], format: t[1], position: t[2] }))); await sleep(gap); } };
   const pos = (cx, cy) => ({ topLeft: { x: cx - 10, y: cy - 10 }, topRight: { x: cx + 10, y: cy - 10 }, bottomLeft: { x: cx - 10, y: cy + 10 }, bottomRight: { x: cx + 10, y: cy + 10 } });
   const framePos = async (codes, n = 3, gap = 80) => { for (let i = 0; i < n; i++) { A.onFrame(codes.map(t => ({ text: t[0], format: t[1], position: t[2] })), 400, 200); await sleep(gap); } };
-  await framePos([['4901234567894', 'EAN13', pos(30, 100)], ['QR-AAA', 'QRCode', pos(200, 100)]], 4);
+  const newHist = (n0) => A.history.slice(0, A.history.length - n0).map(h => [h.result, h.value]);
+  const empty = () => frame([], 14, 80); // 何も写さない約1.1秒
+  await sleep(600); await empty();
+  // マスター: 1枚のラベルにQR（一致）とJAN（不一致）が同時に写る → OKだけ
+  let n0 = A.history.length;
+  await frame([['MST-1', 'QRCode'], ['4901234567894', 'EAN13']], 12);
+  ok(JSON.stringify(newHist(n0)) === '[["OK","MST-1"]]', 'マスター: 2コードのラベルで一致の方だけ採用 ' + JSON.stringify(newHist(n0)));
+  await empty();
+  // マスター: QRが先、JANが少し遅れて読めた → OKのあとにNGを出さない
+  n0 = A.history.length;
+  await frame([['MST-1', 'QRCode']], 2); await frame([['MST-1', 'QRCode'], ['4901234567894', 'EAN13']], 14);
+  ok(JSON.stringify(newHist(n0)) === '[["OK","MST-1"]]', 'マスター: 遅れて読めた同じラベルのJANでNGにしない ' + JSON.stringify(newHist(n0)));
+  await empty();
+  // マスター: JANが先、一致するQRが0.4秒遅れて読めた → OK
+  n0 = A.history.length;
+  await frame([['4901234567894', 'EAN13']], 5); await frame([['4901234567894', 'EAN13'], ['MST-1', 'QRCode']], 10);
+  ok(JSON.stringify(newHist(n0)) === '[["OK","MST-1"]]', 'マスター: 一致するコードが遅れて読めてもOK ' + JSON.stringify(newHist(n0)));
+  await empty();
+  // 一致しないものだけ → 少し待ってからNG
+  await frame([['ZZZ-9', 'Code128']], 1, 10);
+  ok(!cls().includes('ng'), '1フレームだけではNGにしない');
+  await empty(); await frame([['ZZZ-8', 'Code128']], 3, 80);
+  ok(!cls().includes('ng'), '確定してすぐにはNGにしない（同じラベルの別コードを待つ）');
+  await frame([['ZZZ-8', 'Code128']], 6, 80);
+  ok(cls().includes('ng'), '安定して映った不一致はNG');
+  const ngCount = A.history.filter(h => h.result === 'NG').length;
+  await frame([['ZZZ-8', 'Code128']], 3); ok(A.history.filter(h => h.result === 'NG').length === ngCount, 'NG停止中は記録しない');
+  $('cam').click(); ok(cls().includes('ng'), 'カメラ部分のタップではNGを解除しない');
+  $('tapNote').click(); ok(!cls().includes('ng'), '「確認した・次へ」で解除');
+  n0 = A.history.length; await frame([['ZZZ-8', 'Code128']], 10);
+  ok(A.history.length === n0, 'NG解除後、写り続けたコードは読み直さない');
+  await empty();
+  // 2点照合
+  d.querySelector('[data-mode=pair]').click(); await sleep(500);
+  await framePos([['4901234567894', 'EAN13', pos(30, 100)], ['QR-AAA', 'QRCode', pos(200, 100)]], 7);
   ok(A.pairA && A.pairA.value === 'QR-AAA', '2点: 枠に2コード→中央に近い方を1つ目に');
-  await frame([['QR-AAA', 'QRCode']], 10, 80); ok(A.pairA && /2つ目/.test($('resHead').textContent), '2点: 映り続けた1つ目は2つ目にしない');
-  await frame([], 5, 80);
-  await frame([['4901234567894', 'EAN13'], ['QR-AAA', 'QRCode']], 4); ok(cls().startsWith('ok'), '2点: 同じ値の2つ目（別のコードと一緒）→一致の方でOK');
-  await sleep(1100); await frame([], 12, 80);
-  await frame([['SAME', 'QRCode']], 3); ok(A.pairA && A.pairA.value === 'SAME', '2点: 1つ目');
-  await frame([['SAME', 'QRCode']], 15, 100); ok(A.pairA && /2つ目/.test($('resHead').textContent), '2点: 映り続けた同じコードは2つ目にしない');
-  await frame([], 5, 80);
-  await frame([['SAME', 'QRCode']], 3); ok(cls().startsWith('ok'), '2点: いったん外してから同じコード→OK（短い間でも）');
-  await sleep(1100);
-  // NG解除後、写り続けているコードは読み直さない
-  await frame([], 12, 80);
-  await frame([['P-A', 'QRCode']], 3); await frame([], 5, 80); await frame([['P-B', 'QRCode']], 8, 80);
-  ok(cls().includes('ng'), '2点: 違うコード→NG');
-  const nh = A.history.length; $('result').click(); await frame([['P-B', 'QRCode']], 8, 80);
-  ok(A.history.length === nh && !A.pairA, 'NG解除後、写り続けたコードは読み直さない');
+  await frame([['QR-AAA', 'QRCode'], ['4901234567894', 'EAN13']], 12); ok(A.pairA && /2つ目/.test($('resHead').textContent), '2点: 写り続けた1つ目のラベルは2つ目にしない');
+  await empty();
+  await frame([['4901234567894', 'EAN13'], ['QR-AAA', 'QRCode']], 6); ok(cls().startsWith('ok'), '2点: 同じ値の2つ目（別のコードと一緒）→一致の方でOK');
+  await sleep(1100); await empty();
+  // 2点: 1枚のラベルを写して外しただけでは、自分自身とNGにしない（JANが先に読めた場合）
+  n0 = A.history.length;
+  await frame([['4901234567894', 'EAN13']], 2); await frame([['4901234567894', 'EAN13'], ['P123,LOT-A', 'QRCode']], 6); await empty(); await empty();
+  ok(newHist(n0).length === 0 && A.pairA, '2点: 1枚のラベルだけでは判定しない ' + JSON.stringify(newHist(n0)));
+  d.querySelector('[data-mode=read]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500);
+  // 2点: 読み取りが一瞬途切れても、同じラベルを2つ目にしない
+  await frame([['LBL-1', 'QRCode']], 6); ok(A.pairA && A.pairA.value === 'LBL-1', '2点: 1つ目');
+  await frame([], 4, 80); await frame([['LBL-1', 'QRCode']], 6);
+  ok(A.pairA && !cls().startsWith('ok'), '2点: 0.3秒の途切れでは2つ目にしない');
+  await empty();
+  await frame([['LBL-1', 'QRCode']], 4); ok(cls().startsWith('ok'), '2点: いったん外してから同じコード→OK');
+  await sleep(1100); await empty();
+  // 2点: 2枚のラベルを並べたまま → 1つ目を外せば、残っている2つ目を読む
+  await framePos([['SIDE-A', 'QRCode', pos(200, 100)], ['SIDE-B', 'QRCode', pos(380, 100)]], 6);
+  ok(A.pairA && A.pairA.value === 'SIDE-A', '2点: 並んだラベルの中央の方が1つ目');
+  await frame([['SIDE-B', 'QRCode']], 22);
+  ok(cls().includes('ng'), '2点: 1つ目を外せば、残っていた2つ目を読む');
+  $('tapNote').click(); await empty();
   // 比べる部分（読み取った値だけから取り出す）
   d.querySelector('[data-mode=master]').click(); await sleep(450);
   $('btnSettings').click(); $('sExtract').value = 'range'; $('sRangeStart').value = '3'; $('sRangeLength').value = '4';
@@ -102,7 +125,6 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   manual('ZZABCEQQ'); ok(cls().includes('ng'), '違えばNG');
   $('btnSettings').click(); ok(!$('sheetSettings').classList.contains('open'), 'NG停止中は設定を開かない');
   $('btnMasterType') && $('btnMasterType').click(); ok(A.state.master === 'ABCD', 'NG停止中はマスターを変えない');
-  $('cam').click(); ok(cls().includes('ng'), 'カメラ部分のタップではNGを解除しない');
   $('result').click();
   $('btnSettings').click(); $('sExtract').value = 'none'; $('sheetSettings').dispatchEvent(new w.Event('change')); d.querySelector('#sheetSettings [data-close]').click();
   // リスト照合

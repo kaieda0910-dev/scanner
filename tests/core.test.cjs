@@ -1,0 +1,22 @@
+// 照合ルールなど、画面を使わない部分のテスト:  node tests/core.test.cjs
+const C = require('../src/core.js');
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+ok(C.clean('[)>\u001e06\u001dP123\u001e\u0004') === '[)>|06|P123|', '区切り記号(GS/RS)は | にする');
+ok(C.normalize('[)>\u001e06\u001dP123\u001e', { extract: 'split', splitChar: '|', splitIndex: 3 }) === 'P123', '| で分けて取り出せる');
+ok(C.acceptResult('A123456B', 'Codabar').text === '123456', 'NW-7のスタート・ストップ文字を外す');
+ok(C.acceptResult('A12B', 'Code128').text === 'A12B', 'NW-7以外はそのまま');
+ok(C.acceptResult('0012345678905', 'UPCA').text === '012345678905', 'UPC-Aの先頭0');
+ok(C.acceptResult('14901234567891', 'ITF') && !C.acceptResult('14901234567892', 'ITF'), 'ITFはチェックデジットを確認');
+ok(C.sanitizeSettings({ gap: 0 }, { gap: 0.8 }).gap === 0.2 && C.sanitizeSettings({ gap: 99 }, { gap: 0.8 }).gap === 10, '間隔の値は0.2〜10秒に収める');
+const L = C.parseList('constructor\ntoString\n__proto__\nA-1');
+ok(L.length === 4, '特別な名前のコードも消えない: ' + L.map(x => x.code).join(','));
+ok(C.sanitizeList([{ code: 'constructor' }, { code: 'constructor' }]).length === 1, '読み込みでも重複を除く');
+ok(C.parseList(Array.from({ length: C.LIST_MAX + 10 }, (_, i) => 'C' + i).join('\n')).length === C.LIST_MAX, 'リストは上限まで');
+ok(C.matches('ABCD', 'XXABCDYY', { compare: 'exact', extract: 'range', rangeStart: 3, rangeLength: 4 }, false), '基準はそのまま、読み取りから取り出して比べる');
+ok(!C.matches('MST-1-LOT9-XYZ', 'MST1', { compare: 'contains' }, false), '含む: 逆向きは一致にしない');
+const t = new C.Tracker(800);
+t.frame([{ text: 'M' }], 0); t.frame([], 100); ok(t.frame([{ text: 'M' }], 900).length === 0, '離れた2回の誤読は確定しない');
+t.frame([{ text: 'G' }], 1000); ok(t.frame([{ text: 'G' }], 1080)[0].first === 1080, '続けて2回で確定（確定時刻つき）');
+t.frame([{ text: 'H' }], 1100); ok(t.pending(1150) && !t.pending(1500), 'まだ確定していないコードを知らせる');
+console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);

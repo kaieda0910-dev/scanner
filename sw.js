@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにするための仕組み（Service Worker）
  * ネットにつながれば最新を使い、3秒以内に返事がなければ保存分で開く。 */
 const PREFIX = 'code-scanner-';
-const CACHE = PREFIX + '2026.12.9-650d2f';
+const CACHE = PREFIX + '2026.12.9-af03df';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

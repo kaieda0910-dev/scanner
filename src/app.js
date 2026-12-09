@@ -6,20 +6,21 @@ var C = window.ScanCore;
 var $ = function(id){ return document.getElementById(id); };
 
 /* ---------- 保存 ---------- */
+function own(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
 var LS = { settings:'cs_settings_v2', state:'cs_state_v2', hist:'cs_history_v2' };
 function load(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function isQuota(e){ return e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014); }
 function save(k, v){
   try{ localStorage.setItem(k, JSON.stringify(v)); return true; }
   catch(e){
-    // 容量いっぱいなら古い履歴を半分消して、もう一度
-    if (isQuota(e) && history.length > 50){
+    // 履歴の保存で容量いっぱいなら、古い履歴を半分消してもう一度（ほかの保存では履歴を消さない）
+    if (isQuota(e) && k === LS.hist && history.length > 50){
       history.length = Math.floor(history.length / 2);
       try{ localStorage.setItem(LS.hist, JSON.stringify(history)); }catch(e2){}
       toast('保存容量がいっぱいなので、古い履歴を消しました');
-      try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e3){}
+      try{ localStorage.setItem(k, JSON.stringify(history)); return true; }catch(e3){}
     }
-    toast('保存できませんでした');
+    toast(k === LS.state ? 'リストが大きすぎて保存できませんでした。件数を減らしてください' : '保存できませんでした');
     return false;
   }
 }
@@ -44,7 +45,7 @@ var state = {
   mode: ['pair','master','list','read'].indexOf(stLoaded.mode) >= 0 ? stLoaded.mode : 'pair',
   master: typeof stLoaded.master === 'string' ? stLoaded.master : null,
   list: C.sanitizeList(stLoaded.list),
-  checked: (stLoaded.checked && typeof stLoaded.checked === 'object') ? stLoaded.checked : {},
+  checked: Object.assign(Object.create(null), (stLoaded.checked && typeof stLoaded.checked === 'object') ? stLoaded.checked : {}),
   camOn: !!stLoaded.camOn, deviceId: typeof stLoaded.deviceId === 'string' ? stLoaded.deviceId : null,
   autoPicked: !!stLoaded.autoPicked, zoom: +stLoaded.zoom || 1, torch: !!stLoaded.torch,
   showManual: !!stLoaded.showManual, listCodeCol: +stLoaded.listCodeCol || 1, listSkipHeader: !!stLoaded.listSkipHeader
@@ -215,10 +216,11 @@ function renderPanel(){
 }
 function idleMessage(){
   var m = state.mode;
-  if (m==='pair') setResult('info', pairA ? '2つ目を読み取ってください' : '1つ目を読み取ってください', pairA ? '1つ目: '+shortv(pairA.value) : '');
-  else if (m==='master') setResult('info', state.master && !nextIsMaster ? '照合するコードを読み取ってください' : 'マスターを読み取ってください', state.master && !nextIsMaster ? 'マスター: '+shortv(state.master) : '');
-  else if (m==='list') setResult('info', listAddMode ? 'リストに追加するコードを読み取ってください' : state.list.length ? 'リストと照合します' : 'リストを登録してください', state.list.length ? '登録 '+state.list.length+'件' : '');
+  if (m==='pair') setResult('info', pairA ? '2つ目を読み取ってください' : '1つ目を読み取ってください', pairA ? '1つ目: '+shortv(pairA.value) : '2つのコードを続けて読み、同じかどうかを見ます');
+  else if (m==='master') setResult('info', state.master && !nextIsMaster ? '照合するコードを読み取ってください' : 'マスターを読み取ってください', state.master && !nextIsMaster ? 'マスター: '+shortv(state.master) : '基準にするコードを1つ読み取ります（「入力」で手入力も）');
+  else if (m==='list') setResult('info', listAddMode ? 'リストに追加するコードを読み取ってください' : state.list.length ? 'コードを読み取ってください' : 'リストを登録してください', state.list.length ? 'リストにあるか照合します（登録 '+state.list.length+'件）' : '右上の「リスト」から貼り付けるか、「スキャンで追加」で登録します');
   else setResult('info','読み取った値を記録します','同じ日に同じ値を2回読むと「重複」と表示します');
+  if (!stream && !$('camMsg').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押すと読み取れます';
   renderRuleBadge();
 }
 function setMode(m, force){
@@ -230,7 +232,7 @@ function setMode(m, force){
   }
   state.mode = m; saveState();
   pairA = null; nextIsMaster = false; listAddMode = false;
-  scanGen++; tracker.reset(); busyUntil = Date.now() + 400;
+  scanGen++; tracker.reset(); lastTake = ''; busyUntil = Date.now() + 400;
   Array.prototype.forEach.call($('modes').children, function(b){ b.className = b.dataset.mode===m ? 'on' : ''; });
   renderPanel(); idleMessage(); clearFlash();
 }
@@ -288,7 +290,7 @@ function onCode(value, format, raw){
       judge(false, 'リストにありません: '+shortv(value));
     } else {
       var item = state.list[idx], key = item.code, label = item.label ? '（'+item.label+'）' : '';
-      if (state.checked[key]){
+      if (own(state.checked,key)){
         addHist({result:'DONE', value:value, ref:key, format:format, note:'チェック済み'});
         setResult('warn','チェック済みです', key+label+'\n'+C.fmtTime(state.checked[key])+' に確認');
         flash('warn','済',800); feedback('WARN');
@@ -315,7 +317,7 @@ function judge(ok, sub){
   if (ok){ setResult('ok','OK　一致', sub); flash('ok','OK',900); feedback('OK'); }
   else {
     feedback('NG'); lastNGsound = Date.now();
-    if (settings.holdNG){ holding = true; setResult('ng','NG　不一致', sub, true); flash('ng','NG',0); }
+    if (settings.holdNG){ holding = true; setResult('ng','NG　不一致', sub, true); flash('ng','NG',0); hint('下の「確認した・次へ」を押してください'); }
     else { setResult('ng','NG　不一致', sub); flash('ng','NG',1500); }
   }
 }
@@ -324,55 +326,71 @@ function releaseHold(){
   holding = false; clearFlash(); $('result').classList.remove('hold');
   // いま写っているコードは処理済みにする（枠から外すまで読み直さない）
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 500; idleMessage();
-  hint('次の品物を写してください（いま写っているコードは、いったん枠の外に出すと読み直します）');
+  hint('次の品物へ（同じコードは一度枠の外へ）');
 }
 $('result').addEventListener('click', function(){ unlockAudio(); if (holding) releaseHold(); });
 
 /* ---------- カメラ映像からの判定（複数コード・安定化） ---------- */
-var NG_SETTLE = 350; // 不一致と決める前に、同じラベルの別のコードが見えるのを待つ時間
+// 1枚のラベルにコードが複数あるとき（QRとJANなど）、少し待ってから決める
+var PICK_SETTLE = 250;  // どれを読むか選ぶ前に待つ時間
+var NG_SETTLE = 500;    // 不一致と決める前に、同じラベルの一致するコードが見えるのを待つ時間
+var SETTLE_MAX = 1200;  // 待つのはここまで
+var lastTake = '';      // 最後に判定したコード。これが写っている間に出てきたコードは同じラベルのものとして読まない
 function onFrame(results, gen, w, h){
   if (gen !== scanGen) return;
   var now = Date.now();
   var present = tracker.frame(results, now);
+  var fresh = present.filter(function(p){ return !p.accepted; });
+  var sameLabel = lastTake && now - tracker.lastSeenOf(lastTake) < 300;
+  if (!sameLabel) lastTake = '';
+  var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   if (holding){
-    // NGで止まっている間にコードを読み続けたら、もう一度知らせる
-    if (present.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。結果の欄をタップして確認してください'); }
+    // NGで止まっている間に、別のコードを読んだらもう一度知らせる
+    if (fresh.length && !sameLabel && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認した・次へ」を押してください'); }
+    if (sameLabel) acceptAll();
     return;
   }
   var m = state.mode, rules = settings.rules;
   if (m === 'pair' && pairA && !pairA.cleared){
-    // 1つ目のコードが枠から外れたら、2つ目を受け付ける（同じ値の2つ目も読めるように記録を消す）
-    if (now - tracker.lastSeenOf(pairA.raw) >= 250){ pairA.cleared = true; tracker.forget(pairA.raw); }
-    else if (now - pairA.at > 2000) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
+    // 1つ目のコードが枠から外れたら、2つ目を受け付ける
+    if (now - tracker.lastSeenOf(pairA.raw) >= Math.max(tracker.gapMs, 600)){
+      pairA.cleared = true; lastTake = ''; sameLabel = false;
+      // まだ写っているコードは1つ目のラベルのものではないので、読み直せるようにする
+      present.forEach(function(p){ tracker.forget(p.text); });
+      tracker.forget(pairA.raw);
+      return;
+    }
+    if (now - pairA.at > 2000 && fresh.length) hint('1つ目をいったん枠の外に出してから、2つ目を写してください');
   }
-  var fresh = present.filter(function(p){ return !p.accepted; });
+  if (sameLabel){ acceptAll(); return; } // 判定したラベルにある別のコード
   if (now < busyUntil || !fresh.length) return;
-  var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
-  var oldest = function(list){ return list.reduce(function(a,b){ return a.first <= b.first ? a : b; }); };
-  var center = function(list){ return list.length > 1 ? C.pickCenter(list, w||0, h||0) : list[0]; };
-  var take = function(p){ acceptAll(); onCode(p.text, p.format, p.text); };
+  var waited = now - fresh.reduce(function(a, p){ return Math.min(a, p.first); }, now);
+  var settled = function(ms){ return waited >= SETTLE_MAX || (waited >= ms && !tracker.pending(now)); };
+  var center = function(list){ return list.length > 1 ? (w ? C.pickCenter(list, w, h) : list[0]) : list[0]; };
+  var take = function(p){ acceptAll(); lastTake = p.text; onCode(p.text, p.format, p.text); };
   if (m === 'pair'){
-    if (!pairA) return take(center(fresh)); // 1つ目: 枠の中央に近いもの
+    if (!pairA){ if (settled(PICK_SETTLE)) take(center(fresh)); return; } // 1つ目: 枠の中央に近いもの
     if (!pairA.cleared) return;
     var same = fresh.filter(function(p){ return C.matches(pairA.value, p.text, rules, true); });
     if (same.length) return take(same[0]);
-    if (now - oldest(fresh).first < NG_SETTLE) return; // 同じラベルの別のコードを少し待つ
-    return take(center(fresh));
+    if (settled(NG_SETTLE)) take(center(fresh));
+    return;
   }
-  if ((m === 'master' && (nextIsMaster || !state.master)) || (m === 'list' && listAddMode)) return take(center(fresh));
   if (m === 'master' || m === 'list'){
-    var hit = fresh.filter(function(p){ return m==='master' ? C.matches(state.master, p.text, rules, false) : C.findInList(state.list, p.text, rules) >= 0; });
-    if (m === 'list' && hit.length > 1){ // 未チェックのものを優先
-      var un = hit.filter(function(p){ var i = C.findInList(state.list, p.text, rules); return !state.checked[state.list[i].code]; });
-      if (un.length) hit = un;
+    var picking = (m === 'master' && (nextIsMaster || !state.master)) || (m === 'list' && listAddMode);
+    if (!picking){
+      var hit = fresh.filter(function(p){ return m==='master' ? C.matches(state.master, p.text, rules, false) : C.findInList(state.list, p.text, rules) >= 0; });
+      if (m === 'list' && hit.length > 1){ // 未チェックのものを優先
+        var un = hit.filter(function(p){ var i = C.findInList(state.list, p.text, rules); return !own(state.checked, state.list[i].code); });
+        if (un.length) hit = un;
+      }
+      if (hit.length) return take(hit[0]);
     }
-    if (hit.length) return take(hit[0]);
-    if (now - oldest(fresh).first < NG_SETTLE) return; // もう少し待つ
-    return take(center(fresh));
+    if (settled(picking ? PICK_SETTLE : NG_SETTLE)) take(center(fresh));
+    return;
   }
-  // 読取のみ: 映っているものを全部記録
-  fresh.forEach(function(p){ tracker.accept(p.text); busyUntil = 0; onCode(p.text, p.format); });
-  busyUntil = now + 300;
+  // 読取のみ: 枠の中央に近いコードを1つ記録（同じラベルの他のコードは記録しない）
+  if (settled(PICK_SETTLE)) take(center(fresh));
 }
 
 /* ---------- デコーダ ---------- */
@@ -388,7 +406,7 @@ function initDecoder(){
 var frameNo = 0;
 // 白黒反転のコードも読むが、毎回だと遅くなるのでカメラは3回に1回だけ（写真はいつも）
 function readerOpts(invert){
-  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:!!invert, tryDownscale:true,
+  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:!!invert, tryDownscale:true, textMode:'Plain',
     maxNumberOfSymbols:4 };
 }
 function decodeAll(input, invert){
@@ -410,15 +428,16 @@ var canvas = document.createElement('canvas'), ctx2d = canvas.getContext('2d', {
 var backCams = [], zoomLevels = [], torchOn = false, wakeLock = null, lastDecodeAt = 0, lastFoundAt = 0;
 var paused = false;
 
-function camMsg(text, showBtn){
+function camMsg(text, showBtn, label){
   $('camMsg').classList.toggle('hidden', !text);
   $('camMsgText').textContent = text || '';
   $('btnStart').classList.toggle('hidden', !showBtn);
+  $('btnStart').textContent = label || '開始';
 }
 function sheetOpen(){ return !!document.querySelector('.sheet.open'); }
 function startCamera(){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    camMsg('このブラウザではカメラを使えません。iPhoneはSafariで開いてください。「手入力」と「写真から読み取る」は使えます。', false); return Promise.resolve();
+    camMsg('このブラウザではカメラを使えません。iPhoneはSafariで開いてください。「手入力」と「写真・スクショから読む」は使えます。', false); return Promise.resolve();
   }
   if (starting && Date.now() - starting < 4000) return Promise.resolve(); // 起動中の二重起動を防ぐ
   var token = ++startToken; starting = Date.now();
@@ -439,7 +458,7 @@ function startCamera(){
     if (r === 'stale' || token !== startToken) return;
     starting = 0;
     state.camOn = true; saveState();
-    camMsg('', false);
+    camMsg('', false); idleMessage();
     setupCamTools();
     requestWake();
     var id = ++loopId; scheduleTick(id);
@@ -447,9 +466,17 @@ function startCamera(){
     if (token !== startToken) return;
     starting = 0;
     var n = err && err.name;
-    var msg = n==='NotAllowedError' ? 'カメラの使用が許可されていません。Safariのアドレスバーの「ぁあ」→「Webサイトの設定」→「カメラ」を「許可」にしてから、下のボタンを押してください。'
-      : n==='NotFoundError' ? 'カメラが見つかりません。' : 'カメラを起動できませんでした（'+(n||err)+'）';
-    camMsg(msg, true);
+    var home = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    var msg;
+    if (stream && n === 'NotAllowedError') msg = '映像を始められませんでした。「もう一度」を押してください。'; // 許可はあるが再生できなかった
+    else if (n === 'NotAllowedError') msg = home
+      ? 'カメラが許可されていません。iPhoneの「設定」→「Safari」→「カメラ」を「許可」にしてから、「もう一度」を押してください。'
+      : 'カメラが許可されていません。アドレスバーの「ぁあ」→「Webサイトの設定」→「カメラ」を「許可」にしてから、「もう一度」を押してください。';
+    else if (n === 'NotReadableError' || n === 'AbortError') msg = 'ほかのアプリがカメラを使っています。そのアプリを閉じてから「もう一度」を押してください。';
+    else if (n === 'NotFoundError' || n === 'OverconstrainedError') msg = 'カメラが見つかりません。「手入力」か「写真・スクショから読む」を使ってください。';
+    else msg = 'カメラを起動できませんでした。「もう一度」を押してください。';
+    camMsg(msg, true, 'もう一度');
+    idleMessage();
   });
 }
 function stopCamera(keepFlag){
@@ -527,9 +554,11 @@ function tick(id){
   var sx = Math.max(0, (g.left - el.left + ox)/scale), sy = Math.max(0, (g.top - el.top + oy)/scale);
   var sw = Math.min(vw - sx, g.width/scale), sh = Math.min(vh - sy, g.height/scale);
   var k = Math.min(1, 1280 / sw), cw = Math.round(sw*k), ch = Math.round(sh*k);
+  if (!(cw > 0 && ch > 0)){ setTimeout(function(){ scheduleTick(id); }, 100); return; }
   if (canvas.width !== cw) canvas.width = cw; if (canvas.height !== ch) canvas.height = ch;
-  ctx2d.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
-  var img = ctx2d.getImageData(0, 0, cw, ch);
+  var img;
+  try{ ctx2d.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch); img = ctx2d.getImageData(0, 0, cw, ch); }
+  catch(e){ setTimeout(function(){ scheduleTick(id); }, 200); return; } // 画面の切り替え中などは次で
   decoding = true; lastDecodeAt = now;
   var gen = scanGen;
   decodeAll(img, (++frameNo % 3) === 0).then(function(rs){
@@ -580,7 +609,7 @@ $('photo').addEventListener('change', function(){
   photoToImageData(f).catch(function(){ return f; }).then(function(img){
     return decodeAll(img, true).then(function(rs){ return { rs:rs, w:img.width||0, h:img.height||0 }; });
   }).then(function(o){
-    var r = C.pickCenter(o.rs, o.w, o.h);
+    var r = o.w ? C.pickCenter(o.rs, o.w, o.h) : o.rs[0];
     if (r) onCode(r.text, r.format);
     else { setResult('warn','コードが見つかりませんでした','明るい場所で、コードを大きく写してください'); feedback('WARN'); }
   }).catch(function(){ setResult('warn','写真を読み取れませんでした',''); });
@@ -678,7 +707,7 @@ $('importFile').addEventListener('change', function(){
     var d = JSON.parse(t);
     if (!d || d.app!=='code-scanner') throw new Error('このアプリの設定ファイルではありません');
     if (d.settings) { settings = C.sanitizeSettings(d.settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000; saveSettings(); }
-    if (Array.isArray(d.list)){ state.list = C.sanitizeList(d.list); state.checked = {}; }
+    if (Array.isArray(d.list)){ state.list = C.sanitizeList(d.list); state.checked = Object.create(null); }
     if (typeof d.master === 'string') state.master = cut(C.clean(d.master)) || null;
     saveState(); fillSettings(); renderPanel(); idleMessage(); toast('読み込みました');
   }).catch(function(e){ toast('読み込めませんでした: '+e.message); });
@@ -690,8 +719,8 @@ function syncListText(){ listTextShown = $('listText').value = state.list.map(fu
 function renderListItems(){
   var total = state.list.length, done = Object.keys(state.checked).length;
   $('listSummary').textContent = total ? ('登録 '+total+'件　チェック済み '+done+'件　残り '+(total-done)+'件') : '';
-  var rest = state.list.filter(function(x){ return !state.checked[x.code]; });
-  var fin = state.list.filter(function(x){ return state.checked[x.code]; });
+  var rest = state.list.filter(function(x){ return !own(state.checked, x.code); });
+  var fin = state.list.filter(function(x){ return own(state.checked, x.code); });
   $('listItems').innerHTML = rest.concat(fin).slice(0, 500).map(function(x){
     var d = state.checked[x.code];
     return '<div class="li'+(d?' done':'')+'"><span class="st" style="color:'+(d?'var(--ok)':'var(--warn)')+'">'+(d?'済':'未')+'</span><span class="v">'+esc(x.code)+(x.label?' <span class="tm">'+esc(x.label)+'</span>':'')+'</span></div>';
@@ -704,10 +733,10 @@ function dupNote(){ return listDupLast ? '。同じコード'+listDupLast+'件�
 function applyListText(){
   var raw = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
   // 比べ方の設定で同じになるコードは1つにまとめる
-  var seenN = {}, items = [], dupN = 0;
+  var seenN = Object.create(null), items = [], dupN = 0;
   raw.forEach(function(x){ var n = C.normalize(x.code, settings.rules, true); if (seenN[n]){ dupN++; return; } seenN[n] = 1; items.push(x); });
   listDupLast = dupN;
-  var keep = {}; items.forEach(function(x){ if (state.checked[x.code]) keep[x.code] = state.checked[x.code]; });
+  var keep = Object.create(null); items.forEach(function(x){ if (own(state.checked, x.code)) keep[x.code] = state.checked[x.code]; });
   state.list = items; state.checked = keep; saveState();
   listTextShown = $('listText').value;
   return items.length;
@@ -725,8 +754,8 @@ $('btnListScanAdd').onclick = function(){
 $('lCodeCol').addEventListener('change', function(){ listTextShown = null; });
 $('lSkipHeader').addEventListener('change', function(){ listTextShown = null; });
 $('btnListShare').onclick = function(){ if ($('listText').value !== listTextShown) applyListText(); if (!state.list.length){ toast('リストが空です'); return; } shareText(C.listToCSV(state.list, state.checked), '照合リスト_'+stamp()+'.csv', 'text/csv'); };
-$('btnListResetChecks').onclick = function(){ if (!confirm('チェックを全部外します。よろしいですか？')) return; state.checked = {}; saveState(); renderListItems(); renderPanel(); idleMessage(); };
-$('btnListClear').onclick = function(){ if (!confirm('リストを空にします。よろしいですか？')) return; state.list=[]; state.checked={}; saveState(); syncListText(); renderPanel(); idleMessage(); };
+$('btnListResetChecks').onclick = function(){ if (!confirm('チェックを全部外します。よろしいですか？')) return; state.checked = Object.create(null); saveState(); renderListItems(); renderPanel(); idleMessage(); };
+$('btnListClear').onclick = function(){ if (!confirm('リストを空にします。よろしいですか？')) return; state.list=[]; state.checked=Object.create(null); saveState(); syncListText(); renderPanel(); idleMessage(); };
 
 /* ---------- モード切替 ---------- */
 Array.prototype.forEach.call($('modes').children, function(b){ b.onclick = function(){ unlockAudio(); setMode(b.dataset.mode); }; });
@@ -749,7 +778,7 @@ setResult('info','読み込み中…','');
 updateMute();
 initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取り部品を準備できませんでした', String(e)); });
 // 音を出すには最初に1回タップが必要なので、音ありの設定では「開始」ボタンを出す
-function startMsg(){ camMsg(settings.sound ? '「開始」を押すとカメラと音が使えます' : 'カメラを使って読み取ります', true); }
+function startMsg(){ camMsg('「開始」を押すとカメラ'+(settings.sound?'と音':'')+'が使えます。カメラの確認が出たら「許可」を押してください。', true); }
 function firstCam(){ if (state.camOn && !settings.sound) startCamera(); else startMsg(); }
 if (navigator.permissions && navigator.permissions.query){
   navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn && !settings.sound) startCamera(); else startMsg(); }).catch(firstCam);
