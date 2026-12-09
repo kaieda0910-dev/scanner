@@ -75,7 +75,7 @@ var scanGen = 0;           // モード変更などで増やし、古い読み�
 var tracker = new C.Tracker(settings.gap*1000);
 
 /* ---------- 画面: 結果 ---------- */
-var MARK = { ok:'○ ', ng:'× ', warn:'! ' };
+var MARK = {}; // 記号は画面のアイコンで出す
 function setResult(kind, head, sub, hold){
   var r = $('result');
   r.className = kind + (hold ? ' hold' : '');
@@ -174,11 +174,9 @@ function renderHist(){
   var near = history.length >= HIST_MAX*0.8;
   $('histHead').classList.toggle('warnfull', near);
   $('histTitle').textContent = '履歴 ' + history.length + '件' + (near ? '（多いのでCSVで残して消してください）' : '');
-  if (!items.length){ box.innerHTML = '<div class="empty-h">まだ読み取りはありません</div><div class="modehelp">'+
-    '<p><b>2点照合</b>: 2つのコードを続けて読み、同じかどうかを見ます（例: 製品ラベルと箱のラベル）。</p>'+
-    '<p><b>マスター照合</b>: 基準のコードを1つ決め、読むたびに同じかどうかを見ます。</p>'+
-    '<p><b>リスト照合</b>: 登録したリストにあるかを見て、チェックしていきます（例: 入荷・棚卸し）。</p>'+
-    '<p><b>読取のみ</b>: 読んだコードを記録します。CSVで共有できます。</p></div>'; return; }
+  if (!items.length){
+    var help = { pair:'例: 製品ラベルと箱のラベルを続けて読む', master:'例: 見本のラベルを読んでから、品物を順に読む', list:'例: 入荷・棚卸しで、リストの品物をチェック', read:'読んだコードを記録して、CSVで送れます' };
+    box.innerHTML = '<div class="empty-h">まだ記録はありません</div><div class="modehelp"><p>'+esc(help[state.mode]||'')+'</p></div>'; return; }
   box.innerHTML = items.map(function(h){
     var d = new Date(h.t), tm = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
     var extra = h.ref ? ' <span class="tm">⇔ '+esc(shortv(h.ref))+'</span>' : (h.note ? ' <span class="tm">'+esc(h.note)+'</span>' : '');
@@ -202,13 +200,13 @@ function renderPanel(){
     var c = todayCounts('pair');
     html = '<div class="slots">'+
       '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span>1つ目</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'読み取ってください')+'</div></div>'+
-      '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">1つ目を取消</button>':'')+'</div><div class="val empty">'+(pairA?'読み取ってください':'1つ目のあと')+'</div></div></div>'+
-      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日のNG</span></div></div>';
+      '<div class="slot '+(pairA?'next':'')+'"><div class="lab"><span>2つ目</span>'+(pairA?'<button class="sbtn" id="btnPairReset">取消</button>':'')+'</div><div class="val empty">'+(pairA?'読み取ってください':'1つ目のあと')+'</div></div></div>'+
+      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c.OK+'</b><span>今日OK</span></div><div class="c-ng"><b>'+c.NG+'</b><span>今日NG</span></div></div>';
   } else if (m === 'master'){
     var c2 = todayCounts('master');
-    html = '<div class="slots"><div class="slot wide '+(nextIsMaster||!state.master?'next':'')+'"><div class="lab"><span>マスター（基準）</span><span style="display:flex;gap:6px"><button class="sbtn" id="btnMasterScan">'+(nextIsMaster?'変更をやめる':'読み取りで変更')+'</button><button class="sbtn" id="btnMasterType">入力</button></span></div>'+
-      '<div class="val '+(state.master&&!nextIsMaster?'':'empty')+'">'+(nextIsMaster?'次に読み取ったコードがマスターになります':state.master?esc(shortv(state.master)):'最初に読み取ったコードがマスターになります')+'</div></div></div>'+
-      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c2.OK+'</b><span>今日のOK</span></div><div class="c-ng"><b>'+c2.NG+'</b><span>今日のNG</span></div></div>';
+    html = '<div class="slots"><div class="slot wide '+(nextIsMaster||!state.master?'next':'')+'"><div class="lab"><span>マスター（基準）</span><span style="display:flex;gap:6px"><button class="sbtn" id="btnMasterScan">'+(nextIsMaster?'やめる':'読んで変更')+'</button><button class="sbtn" id="btnMasterType">入力</button></span></div>'+
+      '<div class="val '+(state.master&&!nextIsMaster?'':'empty')+'">'+(nextIsMaster?'次に読んだコードがマスターになります':state.master?esc(shortv(state.master)):'最初に読んだコードがマスターになります')+'</div></div></div>'+
+      '<div class="counts today" style="margin-top:6px"><div class="c-ok"><b>'+c2.OK+'</b><span>今日OK</span></div><div class="c-ng"><b>'+c2.NG+'</b><span>今日NG</span></div></div>';
   } else if (m === 'list'){
     var total = state.list.length, done = Object.keys(state.checked).length;
     if (listAddMode) html = '<div class="slot wide next"><div class="lab"><span>スキャンで追加中（'+total+'件）</span><button class="sbtn" id="btnAddEnd">追加を終わる</button></div><div class="val empty">読み取ったコードをリストに足していきます</div></div>';
@@ -228,11 +226,11 @@ function renderPanel(){
 }
 function idleMessage(){
   var m = state.mode;
-  if (m==='pair') setResult('info', pairA ? '2つ目を読み取ってください' : '1つ目を読み取ってください', pairA ? '1つ目: '+shortv(pairA.value) : '2つのコードを続けて読み、同じかどうかを見ます');
-  else if (m==='master') setResult('info', state.master && !nextIsMaster ? '照合するコードを読み取ってください' : 'マスターを読み取ってください', state.master && !nextIsMaster ? 'マスター: '+shortv(state.master) : '基準にするコードを1つ読み取ります（「入力」で手入力も）');
-  else if (m==='list') setResult('info', listAddMode ? 'リストに追加するコードを読み取ってください' : state.list.length ? 'コードを読み取ってください' : 'リストを登録してください', state.list.length ? 'リストにあるか照合します（登録 '+state.list.length+'件）' : '右上の「リスト」から貼り付けるか、「スキャンで追加」で登録します');
-  else setResult('info','読み取った値を記録します','同じ日に同じ値を2回読むと「重複」と表示します');
-  if (!stream && !$('camMsg').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押すと読み取れます';
+  if (m==='pair') setResult('info', pairA ? '2つ目をスキャン' : '1つ目をスキャン', pairA ? '1つ目: '+shortv(pairA.value) : '2つのコードが同じか確認します');
+  else if (m==='master') setResult('info', state.master && !nextIsMaster ? 'コードをスキャン' : 'マスターをスキャン', state.master && !nextIsMaster ? 'マスターと同じか確認します' : '基準にするコードを1つ読みます');
+  else if (m==='list') setResult('info', listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'リストを登録してください', listAddMode ? 'リストに足していきます' : state.list.length ? 'リスト'+state.list.length+'件にあるか確認します' : '右上の「リスト」から登録します');
+  else setResult('info','スキャンして記録','同じ日の2回目は「重複」と出ます');
+  if (!stream && !$('camMsg').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押してください';
   renderRuleBadge();
 }
 function setMode(m, force){
@@ -326,11 +324,11 @@ function onCode(value, format, raw){
   renderPanel(); busyUntil = now + 300;
 }
 function judge(ok, sub){
-  if (ok){ setResult('ok','OK　一致', sub); flash('ok','OK',900); feedback('OK'); }
+  if (ok){ setResult('ok','OK', sub || '一致'); flash('ok','OK',900); feedback('OK'); }
   else {
     feedback('NG'); lastNGsound = Date.now();
-    if (settings.holdNG){ holding = true; setResult('ng','NG　不一致', sub, true); flash('ng','NG',0); hint('下の「確認した・次へ」を押してください'); }
-    else { setResult('ng','NG　不一致', sub); flash('ng','NG',1500); }
+    if (settings.holdNG){ holding = true; setResult('ng','NG', sub || '不一致', true); flash('ng','NG',0); hint('下の「確認して次へ」を押してください'); }
+    else { setResult('ng','NG', sub || '不一致'); flash('ng','NG',1500); }
   }
 }
 var lastNGsound = 0;
@@ -461,7 +459,7 @@ function camMsg(text, showBtn, label){
   $('camMsg').classList.toggle('hidden', !text);
   $('camMsgText').textContent = text || '';
   $('btnStart').classList.toggle('hidden', !showBtn);
-  $('btnStart').textContent = label || '開始';
+  $('btnStart').textContent = label || 'カメラを開始';
 }
 function sheetOpen(){ return !!document.querySelector('.sheet.open'); }
 function startCamera(){
@@ -651,7 +649,7 @@ $('photo').addEventListener('change', function(){
 });
 
 /* 手入力（Bluetoothなどの外付けリーダーも） */
-function showManual(show){ state.showManual = show; saveState(); $('manual').classList.toggle('hidden', !show); $('btnManual').classList.toggle('on', show); $('btnManual').textContent = show ? '手入力を閉じる' : '手入力'; }
+function showManual(show){ state.showManual = show; saveState(); $('manual').classList.toggle('hidden', !show); $('btnManual').classList.toggle('on', show); $('btnManual').querySelector('.lbl').textContent = show ? '閉じる' : '手入力'; }
 $('btnManual').onclick = function(){ showManual(!state.showManual); if (state.showManual) $('manualInput').focus(); };
 $('manual').addEventListener('submit', function(e){
   e.preventDefault(); unlockAudio();
@@ -813,8 +811,8 @@ renderHist();
 setResult('info','読み込み中…','');
 updateMute();
 initDecoder().then(function(){ idleMessage(); }).catch(function(e){ setResult('ng','読み取りの準備ができませんでした','ページを読み込み直してください'); });
-// 音を出すには最初に1回タップが必要なので、音ありの設定では「開始」ボタンを出す
-function startMsg(){ camMsg('「開始」を押すとカメラ'+(settings.sound?'と音':'')+'が使えます。カメラの確認が出たら「許可」を押してください。', true); }
+// 音を出すには最初に1回タップが必要なので、音ありの設定では「カメラを開始」ボタンを出す
+function startMsg(){ camMsg('確認が出たら「許可」を押してください。', true); }
 function firstCam(){ if (state.camOn && !settings.sound) startCamera(); else startMsg(); }
 if (navigator.permissions && navigator.permissions.query){
   navigator.permissions.query({ name:'camera' }).then(function(p){ if (p.state==='granted' && state.camOn && !settings.sound) startCamera(); else startMsg(); }).catch(firstCam);
