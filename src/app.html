@@ -48,7 +48,7 @@ header h1{font-size:20px;font-weight:700;flex:1;white-space:nowrap;overflow:hidd
 #btnTools.on{background:#fff!important;color:#000!important}
 #camTools button{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:0;color:#fff;border-radius:999px;height:44px;min-width:44px;padding:0 14px;font-size:14px;font-weight:600}
 #camTools button.on{background:var(--warn);color:#000}
-#muteTag{position:absolute;right:10px;top:10px;background:var(--warn);color:#000;font-size:15px;font-weight:700;border-radius:999px;padding:10px 16px;min-height:44px;display:none}
+#muteTag{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:14px;font-weight:600;border-radius:999px;padding:11px 14px;min-height:44px;display:none}
 #muteTag.show{display:block}
 #hint{position:absolute;left:10px;right:68px;bottom:10px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:15px;font-weight:600;border-radius:14px;padding:9px 12px;text-align:center;display:none}
 #hint.show{display:block}
@@ -61,7 +61,7 @@ header h1{font-size:20px;font-weight:700;flex:1;white-space:nowrap;overflow:hidd
 #flash.warn{background:rgba(255,149,0,.72);color:#000}
 #flash.info{background:rgba(0,122,255,.45);color:#fff}
 #edge{position:fixed;inset:0;border:12px solid transparent;pointer-events:none;z-index:15;transition:border-color .12s}
-#edge.ok{border-color:var(--ok)} #edge.ng{border-color:var(--ng)} #edge.warn{border-color:var(--warn)}
+#edge.ok{border-color:var(--okbg)} #edge.ng{border-color:var(--ngbg)} #edge.warn{border-color:var(--warn)}
 main{flex-shrink:0;display:flex;flex-direction:column;gap:10px;padding:10px 12px 10px}
 #panel:empty{display:none}
 /* 結果（大きなアイコンと一言） */
@@ -82,7 +82,16 @@ main{flex-shrink:0;display:flex;flex-direction:column;gap:10px;padding:10px 12px
 #result.ok .sub,#result.ng .sub{max-height:1.4em}
 #result.ok #ruleBadge{display:none}
 #result.ok #ruleBadge,#result.ng #ruleBadge{color:rgba(255,255,255,.85)} #result.warn #ruleBadge{color:rgba(0,0,0,.6)}
-#result .tapnote{grid-column:1/-1;display:none;width:100%;border:0;margin-top:10px;font-size:18px;font-weight:700;background:#fff;color:var(--ngbg);border-radius:14px;padding:13px;min-height:50px;text-align:center}
+#result{grid-template-columns:auto 1fr auto}
+#result .head,#result .sub,#ruleBadge{grid-column:2}
+#result .tapnote{grid-column:3;grid-row:1/span 3;display:none;border:0;margin-left:8px;font-size:17px;font-weight:700;background:#fff;color:var(--ngbg);border-radius:14px;padding:0 16px;min-height:56px;text-align:center;white-space:nowrap}
+#result.hold #resIcon{display:none}
+#result.info #resIcon{display:none}
+#result.info .head{font-size:20px;font-weight:600}
+#result.info #ruleBadge{display:none}
+#result.info,#result.hold{column-gap:0}
+.slot{position:relative}
+#btnPairReset{position:absolute;right:6px;top:4px}
 #result.hold .tapnote{display:block}
 /* モード別の表示 */
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -95,7 +104,7 @@ main{flex-shrink:0;display:flex;flex-direction:column;gap:10px;padding:10px 12px
 .slot .val.empty{color:var(--dim);font-family:inherit;font-weight:400;font-size:14px}
 .slot.next{border-color:var(--accent)}
 .link{background:none;border:0;color:var(--accent);font-size:15px;padding:0}
-.sbtn{background:var(--panel2);border:0;color:var(--accent);border-radius:999px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600}
+.sbtn{background:var(--panel2);border:0;color:var(--accent);border-radius:999px;min-height:44px;padding:0 12px;font-size:13px;font-weight:600}
 .counts{display:flex;gap:8px}
 .counts div{flex:1;background:var(--panel);border-radius:14px;padding:6px 4px;text-align:center;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .counts b{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -170,7 +179,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 #topBar{display:flex;align-items:center;gap:8px;margin:0 12px 8px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--panel);box-shadow:var(--shadow);font-size:14px;line-height:1.45;border-left:4px solid var(--warn)}
 #topBar span{flex:1}
 #topBar button{flex-shrink:0;border-radius:999px;padding:9px 14px;font-weight:600;font-size:14px;min-height:40px;background:var(--accent);color:#fff;border:0}
-#topBar #topBarClose{background:transparent;color:var(--dim);padding:8px;min-width:40px;font-size:18px}
+#topBar #topBarClose{background:transparent;color:var(--dim);padding:8px;min-width:44px;min-height:44px;font-size:18px}
 #topBar.hidden{display:none!important}
 #sendText{min-height:150px;font-family:inherit;font-size:14px}
 #haptic{position:absolute;left:-9999px}
@@ -191,7 +200,7 @@ header h1 .ver{font-size:12px;font-weight:600;color:var(--dim);margin-left:6px;v
   <video id="video" playsinline muted autoplay></video>
   <div id="guide"></div>
   <button type="button" id="pauseTag">一時停止中・タップで再開</button>
-  <div id="muteTag">🔇 音なし：ここをタップ</div>
+  <div id="muteTag">音を出すにはタップ</div>
   <div id="flash"></div>
   <div id="hint"></div>
   <div id="camTools">
@@ -204,8 +213,8 @@ header h1 .ver{font-size:12px;font-weight:600;color:var(--dim);margin-left:6px;v
     <button id="btnTools" aria-label="カメラの操作（一時停止・ズーム・ライト）" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg></button>
   </div>
   <div id="camMsg">
-    <div id="camMsgText">カメラでコードを読み取ります</div>
-    <button class="big" id="btnStart">カメラを開始</button>
+    <div id="camMsgText">カメラを起動しています…</div>
+    <button class="big hidden" id="btnStart">もう一度</button>
     <label class="link" for="photo" style="font-size:14px;min-height:44px;display:inline-flex;align-items:center">写真・スクショから読む</label>
   </div>
 </section>
@@ -229,9 +238,9 @@ header h1 .ver{font-size:12px;font-weight:600;color:var(--dim);margin-left:6px;v
 <div class="sheet" id="sheetMenu"><div class="box">
   <h2>メニュー <button class="icon-btn" data-close>完了</button></h2>
   <div class="group menu">
-    <button class="row" id="btnHist"><span>履歴（OK・NGの記録）</span><span class="rv"><span id="histCount"></span><span class="chev">›</span></span></button>
+    <button class="row" id="btnHist"><span>履歴</span><span class="rv"><span id="histCount"></span><span class="chev">›</span></span></button>
     <label class="row" for="photo" id="rowPhoto"><span>写真・スクショから読む</span><span class="chev">›</span></label>
-    <button class="row" id="btnManual"><span class="lbl">手入力（外付けリーダーも）</span><span class="chev">›</span></button>
+    <button class="row" id="btnManual"><span class="lbl">手入力</span><span class="chev">›</span></button>
     <button class="row" id="btnList"><span>照合リストを編集</span><span class="chev">›</span></button>
   </div>
   <div class="group menu" style="margin-top:20px">

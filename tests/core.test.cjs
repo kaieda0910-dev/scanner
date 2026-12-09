@@ -21,4 +21,7 @@ const t = new C.Tracker(800);
 t.frame([{ text: 'M' }], 0); t.frame([], 100); ok(t.frame([{ text: 'M' }], 900).length === 0, '離れた2回の誤読は確定しない');
 t.frame([{ text: 'G' }], 1000); ok(t.frame([{ text: 'G' }], 1080)[0].first === 1080, '続けて2回で確定（確定時刻つき）');
 t.frame([{ text: 'H' }], 1100); ok(t.pending(1150) && !t.pending(1500), 'まだ確定していないコードを知らせる');
+const csv = C.toCSV([{ t: 0, mode: 'read', result: 'READ', value: '4901234567894' }, { t: 0, mode: 'read', result: 'READ', value: '＝SUM(A1)' }]);
+ok(csv.includes('=""4901234567894""') && csv.includes("'＝SUM"), 'CSV: JANはExcelで桁が崩れない形・全角の式も無効化');
+ok(C.sanitizeList(Array.from({ length: 6000 }, (_, i) => ({ code: 'X' + i }))).length === C.LIST_MAX, '読み込むリストは上限まで');
 console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);

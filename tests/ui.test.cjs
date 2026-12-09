@@ -152,6 +152,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(/済,P-1,/.test(w.ScanCore.listToCSV(A.state.list, A.state.checked)), 'リスト状況CSV');
   // リストの貼り付けは閉じても失われない
   $('btnList').click(); $('listText').value = 'Q-1\nQ-2'; d.querySelector('#sheetList [data-close]').click();
+  confirmAns = false; $('btnList').click(); $('listText').value = ''; d.querySelector('#sheetList [data-close]').click();
+  ok(A.state.list.length === 2, '閉じるだけでリストが空になるときは確かめる（いいえ→そのまま）'); confirmAns = true;
   ok(A.state.list.length === 2 && A.state.list[0].code === 'Q-1', '閉じるでもリストを保存');
   // 読取のみ
   d.querySelector('[data-mode=read]').click(); manual('R1'); manual('R2'); manual('R1');

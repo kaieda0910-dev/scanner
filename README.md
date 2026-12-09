@@ -41,6 +41,7 @@ node tests/core.test.cjs
 DEPS=. node tests/decode.test.mjs
 DEPS=. node tests/ui.test.cjs
 DEPS=. node tests/install.test.cjs
+DEPS=. node tests/ui-v4.test.cjs
 ```
 
 読み取りには [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)（MIT / Apache-2.0）を使っています。

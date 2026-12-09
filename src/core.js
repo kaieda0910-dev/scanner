@@ -176,7 +176,9 @@
   function csvCell(v) {
     var s = String(v == null ? '' : v);
     // 先頭が = + - @ のセルは表計算で式扱いされるので ' を付ける
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = "'" + s;
+    // 長い数字（JANなど）や先頭0の数字は、Excelで数値に変わって桁が崩れないよう文字として渡す
+    else if (/^\d{12,}$|^0\d+$/.test(s)) s = '="' + s + '"';
     if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -280,7 +282,8 @@
     var seen = Object.create(null);
     return list.filter(function (x) { return x && (typeof x.code === 'string' || typeof x.code === 'number'); })
       .map(function (x) { return { code: clean(x.code).slice(0, 512), label: clean(x.label || '').slice(0, 200) }; })
-      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; });
+      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; })
+      .slice(0, LIST_MAX);
   }
 
   // リストの状況（済/未）を CSV に

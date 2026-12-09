@@ -213,7 +213,7 @@ function renderPanel(){
   } else if (m === 'list'){
     var total = state.list.length, done = Object.keys(state.checked).length;
     if (listAddMode) html = '<div class="slot wide next"><div class="lab"><span>スキャンで追加中（'+total+'件）</span><button class="sbtn" id="btnAddEnd">追加を終わる</button></div><div class="val empty">読み取ったコードをリストに足していきます</div></div>';
-    else if (!total) html = '<div class="slot wide"><div class="lab">リスト照合</div><div class="val empty">リストが空です。右上の「≡」→「照合リストを編集」から品番などを貼り付けてください。</div></div>';
+    else if (!total) html = '';
     else html = '<div class="counts"><div class="c-ok"><b>'+done+' / '+total+'</b><span>チェック済み</span></div><div class="c-warn"><b>'+(total-done)+'</b><span>残り</span></div><div><button class="sbtn" id="btnShowList">残りを見る</button></div></div>';
   }
   p.innerHTML = html;
@@ -225,8 +225,9 @@ function renderPanel(){
   if ((b=$('btnAddEnd'))) b.onclick = function(){ listAddMode=false; renderPanel(); idleMessage(); };
 }
 function idleMessage(){
+  if (holding){ renderRuleBadge(); return; } // NGで止まっている間は、NGの表示と「確認して次へ」を消さない
   var m = state.mode;
-  if (m==='pair') setResult('info', pairA ? '2をスキャン' : '1をスキャン', pairA ? '1: '+shortv(pairA.value) : '2つのコードが同じか確認します');
+  if (m==='pair') setResult('info', pairA ? '2をスキャン' : '1をスキャン', '');
   else if (m==='master') setResult('info', state.master && !nextIsMaster ? 'コードをスキャン' : 'マスターをスキャン', state.master && !nextIsMaster ? 'マスターと同じか確認します' : '基準にするコードを1つ読みます');
   else if (m==='list') setResult('info', listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'リストを登録してください', listAddMode ? 'リストに足していきます' : state.list.length ? 'リスト'+state.list.length+'件にあるか確認します' : '右上の「≡」→「照合リストを編集」から登録します');
   else setResult('info','スキャンして記録','同じ日の2回目は「重複」と出ます');
@@ -297,7 +298,7 @@ function onCode(value, format, raw){
       else { state.list.push({code:cut(C.refForm(value, rules) || value),label:''}); saveState(); setResult('info','リストに追加しました', value+'（'+state.list.length+'件）'); flash('info','追加',500); feedback('INFO'); }
       renderPanel(); busyUntil = now + 400; return;
     }
-    if (!state.list.length){ setResult('warn','リストが空です','右上の「リスト編集」から登録してください'); feedback('WARN'); return; }
+    if (!state.list.length){ setResult('warn','リストが空です','右上の「≡」→「照合リストを編集」から登録してください'); feedback('WARN'); return; }
     var idx = C.findInList(state.list, value, rules, function(i){ return own(state.checked, state.list[i].code); });
     if (idx < 0){
       addHist({result:'NG', value:value, format:format, note:'リストにない'});
@@ -331,7 +332,7 @@ function judge(ok, sub){
   if (ok){ setResult('ok','OK', sub || '一致'); flash('ok','OK',900); feedback('OK'); }
   else {
     feedback('NG'); lastNGsound = Date.now();
-    if (settings.holdNG){ holding = true; setResult('ng','NG', sub || '不一致', true); flash('ng','NG',0); hint('下の「確認して次へ」を押してください'); }
+    if (settings.holdNG){ holding = true; setResult('ng','NG', sub || '不一致', true); flash('ng','NG',0); }
     else { setResult('ng','NG', sub || '不一致'); flash('ng','NG',1500); }
   }
 }
@@ -371,7 +372,7 @@ function onFrame(results, gen, w, h){
   var acceptAll = function(){ present.forEach(function(p){ tracker.accept(p.text); }); };
   if (holding){
     // NGで止まっている間に、別の品物のコードを読んだらもう一度知らせる
-    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。下の「確認して次へ」を押してください'); }
+    if (fresh.length && now - lastNGsound > 1800){ lastNGsound = now; feedback('NG'); hint('NGです。「確認して次へ」を押してください'); }
     return;
   }
   if (m === 'pair' && pairA && !pairA.cleared){
@@ -477,7 +478,7 @@ function startCamera(){
   var base = { width:{ideal:1920}, height:{ideal:1080} };
   var v = Object.assign({}, base); if (state.deviceId) v.deviceId = { exact: state.deviceId }; else v.facingMode = { ideal:'environment' };
   return navigator.mediaDevices.getUserMedia({ video:v, audio:false }).catch(function(err){
-    if (state.deviceId && err && err.name !== 'NotAllowedError'){ state.deviceId = null; saveState(); return navigator.mediaDevices.getUserMedia({ video:Object.assign({ facingMode:{ideal:'environment'} }, base), audio:false }); }
+    if (state.deviceId && err && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')){ state.deviceId = null; saveState(); return navigator.mediaDevices.getUserMedia({ video:Object.assign({ facingMode:{ideal:'environment'} }, base), audio:false }); }
     throw err;
   }).then(function(s){
     if (token !== startToken){ s.getTracks().forEach(function(t){ t.stop(); }); return 'stale'; }
@@ -487,7 +488,7 @@ function startCamera(){
     return video.play();
   }).then(function(r){
     if (r === 'stale' || token !== startToken) return;
-    starting = 0;
+    starting = 0; needReload = false;
     state.camOn = true; saveState();
     camMsg('', false); idleMessage();
     setupCamTools();
@@ -628,9 +629,9 @@ function releaseWake(){ if (wakeLock){ try{ wakeLock.release(); }catch(e){} wake
 /* 別のアプリから戻ったら自動でカメラを再開 */
 document.addEventListener('visibilitychange', function(){
   if (document.visibilityState === 'hidden'){ startToken++; starting = 0; stopCamera(true); flushHist(); }
-  else { updateMute(); if (state.camOn) startCamera(); }
+  else { updateMute(); if (!stream && !needReload) startCamera(); } // 起動はいつも自動。初回の起動中に離れた場合も戻ったら始める
 });
-window.addEventListener('pageshow', function(e){ if (e.persisted && state.camOn && !stream) startCamera(); });
+window.addEventListener('pageshow', function(e){ if (e.persisted && !stream && !needReload) startCamera(); });
 
 /* 写真から読み取る（大きな写真は縮めてから） */
 function photoToImageData(file){
@@ -650,6 +651,7 @@ function photoToImageData(file){
 }
 $('photo').addEventListener('change', function(){
   var f = this.files && this.files[0]; this.value = '';
+  if ($('sheetMenu').classList.contains('open')) closeSheets();
   if (!f) return;
   unlockAudio();
   if (holding){ toast('NGを確認してから読み取ってください'); return; }
@@ -664,7 +666,7 @@ $('photo').addEventListener('change', function(){
 });
 
 /* 手入力（Bluetoothなどの外付けリーダーも） */
-function showManual(show){ state.showManual = show; saveState(); $('manual').classList.toggle('hidden', !show); $('btnManual').classList.toggle('on', show); $('btnManual').querySelector('.lbl').textContent = show ? '手入力を閉じる' : '手入力（外付けリーダーも）'; }
+function showManual(show){ state.showManual = show; saveState(); $('manual').classList.toggle('hidden', !show); $('btnManual').classList.toggle('on', show); $('btnManual').querySelector('.lbl').textContent = show ? '手入力を閉じる' : '手入力'; }
 $('btnManual').onclick = function(){ closeSheets(); showManual(!state.showManual); if (state.showManual) $('manualInput').focus(); };
 $('manual').addEventListener('submit', function(e){
   e.preventDefault(); unlockAudio();
@@ -698,9 +700,9 @@ $('btnClearHist').onclick = function(){
 };
 
 /* ---------- 設定シート ---------- */
-function openSheet(id){ if (sheetOpen()) closeSheets(); $(id).classList.add('open'); scanGen++; showTools(false); }
+function openSheet(id){ if (sheetOpen()) closeSheets(); var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); $(id).classList.add('open'); scanGen++; showTools(false); }
 function closeSheets(){
-  if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'+dupNote()); renderPanel(); idleMessage(); }
+  if ($('sheetList').classList.contains('open') && $('listText').value !== listTextShown && listLossOk()){ applyListText(); toast('リストを保存しました（'+state.list.length+'件）'+dupNote()); renderPanel(); idleMessage(); }
   Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function(s){ s.classList.remove('open'); });
   scanGen++; tracker.acceptAll(); busyUntil = Date.now() + 400;
 }
@@ -745,7 +747,9 @@ $('sheetSettings').addEventListener('change', function(e){ if (e.target.id !== '
 $('sheetSettings').addEventListener('input', function(e){ if (e.target.id==='sTest') updateTest(); });
 $('btnMenu').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } renderHist(); openSheet('sheetMenu'); };
 $('btnHist').onclick = function(){ renderHist(); openSheet('sheetHist'); };
-$('rowPhoto').addEventListener('click', function(){ if (holding){ return; } setTimeout(closeSheets, 0); });
+// 写真を選んでいる間はメニューを開いたままにして、裏でカメラが読まないようにする（選んだ・やめたで閉じる）
+$('rowPhoto').addEventListener('click', function(e){ if (holding){ e.preventDefault(); toast('NGを確認してから読み取ってください'); } });
+$('photo').addEventListener('cancel', function(){ if ($('sheetMenu').classList.contains('open')) closeSheets(); });
 $('btnSettings').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } fillSettings(); openSheet('sheetSettings'); };
 
 $('btnExport').onclick = function(){
@@ -759,7 +763,7 @@ $('importFile').addEventListener('change', function(){
     var d = JSON.parse(t);
     if (!d || d.app!=='code-scanner') throw new Error('このアプリの設定ファイルではありません');
     if (d.settings) { settings = C.sanitizeSettings(d.settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000; saveSettings(); }
-    if (Array.isArray(d.list)){ state.list = C.sanitizeList(d.list); state.checked = Object.create(null); }
+    if (Array.isArray(d.list) && d.list.length && (!state.list.length || confirm('今のリスト（'+state.list.length+'件）を、ファイルのリスト（'+d.list.length+'件）に置き換えますか？'))){ state.list = C.sanitizeList(d.list); state.checked = Object.create(null); }
     if (typeof d.master === 'string') state.master = cut(C.clean(d.master)) || null;
     saveState(); fillSettings(); renderPanel(); idleMessage(); toast('読み込みました');
   }).catch(function(e){ toast('読み込めませんでした: '+e.message); });
@@ -782,6 +786,17 @@ function openList(){ syncListText(); $('btnListScanAdd').textContent = listAddMo
 $('btnList').onclick = function(){ unlockAudio(); if (holding){ toast('NGを確認してから開いてください'); return; } openList(); };
 var listDupLast = 0;
 function dupNote(){ return listDupLast ? '。同じコード'+listDupLast+'件は1つにまとめました' : ''; }
+// 閉じるだけで、リストが空になったりチェックが消えたりするときは確かめる
+function listLossOk(){
+  if (!state.list.length) return true;
+  var raw = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
+  var codes = Object.create(null); raw.forEach(function(x){ codes[x.code] = 1; });
+  var lost = Object.keys(state.checked).filter(function(k){ return !codes[k]; }).length;
+  if (raw.length && !lost) return true;
+  var ok = confirm(raw.length ? 'チェック済みの '+lost+' 件がリストから消えます。保存しますか？' : 'リストが空になります（今は'+state.list.length+'件）。保存しますか？');
+  if (!ok){ $('listText').value = listTextShown || ''; toast('リストは変えていません'); }
+  return ok;
+}
 function applyListText(){
   var raw = C.parseList($('listText').value, { codeCol: $('lCodeCol').value, skipHeader: $('lSkipHeader').checked });
   // 比べ方の設定で同じになるコードは1つにまとめる
