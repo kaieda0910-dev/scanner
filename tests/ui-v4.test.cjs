@@ -106,7 +106,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   $('btnTools').click(); ok(!$('toolMenu').classList.contains('hidden') && $('btnTools').getAttribute('aria-expanded') === 'true', '「…」で開く');
   ok(!$('btnZoom').classList.contains('hidden'), 'ズームできるカメラならズームを出す');
   $('btnZoom').click(); await sleep(20);
-  ok(!$('toolMenu').classList.contains('hidden') && $('btnZoom').textContent === '1.5x', 'ズームを押しても閉じない: ' + $('btnZoom').textContent);
+  ok(!$('toolMenu').classList.contains('hidden') && $('btnZoom').textContent === '1.5×', 'ズームを押しても閉じない: ' + $('btnZoom').textContent);
   $('btnPause').click();
   ok($('cam').classList.contains('paused') && $('toolMenu').classList.contains('hidden'), '一時停止で「…」を閉じる');
   $('pauseTag').click(); ok(!$('cam').classList.contains('paused') && $('btnPause').textContent === '一時停止', '一時停止の札をタップで再開');

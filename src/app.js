@@ -587,7 +587,7 @@ function setupCamTools(){
   $('btnZoom').classList.toggle('hidden', zoomLevels.length < 2);
   if (zoomLevels.length >= 2 && zoomLevels.indexOf(state.zoom) >= 0 && state.zoom !== 1) applyCam({ zoom:state.zoom }).catch(function(){ state.zoom = 1; });
   else if (zoomLevels.indexOf(state.zoom) < 0) state.zoom = zoomLevels[0] || 1;
-  $('btnZoom').textContent = state.zoom+'x';
+  $('btnZoom').textContent = state.zoom+'×';
   $('btnTorch').classList.toggle('hidden', !caps.torch);
   torchOn = false;
   if (caps.torch && state.torch) applyCam({ torch:true }).then(function(){ torchOn = true; $('btnTorch').classList.add('on'); }).catch(function(){});
@@ -608,7 +608,7 @@ function setupCamTools(){
 }
 $('btnZoom').onclick = function(e){ e.stopPropagation(); if (!track || zoomLevels.length < 2) return;
   var z = zoomLevels[(zoomLevels.indexOf(state.zoom)+1) % zoomLevels.length];
-  applyCam({ zoom:z }).then(function(){ state.zoom = z; saveState(); $('btnZoom').textContent = z+'x'; }).catch(function(){ toast('ズームできませんでした'); }); };
+  applyCam({ zoom:z }).then(function(){ state.zoom = z; saveState(); $('btnZoom').textContent = z+'×'; }).catch(function(){ toast('ズームできませんでした'); }); };
 $('btnTorch').onclick = function(e){ e.stopPropagation(); if (!track) return; var on = !torchOn;
   applyCam({ torch:on }).then(function(){ torchOn = on; state.torch = on; saveState(); $('btnTorch').classList.toggle('on', on); }).catch(function(){ toast('ライトを使えませんでした'); }); };
 $('btnSwitch').onclick = function(e){ e.stopPropagation(); showTools(false); if (!backCams.length || starting) return;

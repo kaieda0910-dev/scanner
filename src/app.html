@@ -38,7 +38,7 @@ header h1 .ver{display:none}
 /* カメラ（画面いっぱい） */
 #cam{position:absolute;inset:0;background:#000;overflow:hidden}
 #cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-#guide{--gc:#fff;--s:40px;position:absolute;left:11%;right:11%;top:calc(env(safe-area-inset-top) + 68px);bottom:calc(var(--deckH,300px) + 28px);border-radius:30px;box-shadow:0 0 0 999px rgba(0,0,0,.24);pointer-events:none;transition:box-shadow .3s}
+#guide{--gc:#fff;--s:44px;position:absolute;left:11%;right:11%;top:calc(env(safe-area-inset-top) + 96px);bottom:calc(var(--deckH,300px) + 84px);border-radius:30px;box-shadow:0 0 0 999px rgba(0,0,0,.24);pointer-events:none;transition:box-shadow .3s}
 /* 角だけの線（丸みに沿う） */
 #guide::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--gc);transition:border-color .3s;
   -webkit-mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s));mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s))}
@@ -46,7 +46,7 @@ header h1 .ver{display:none}
 #camMsg{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px 28px calc(var(--deckH,300px) + 20px);font-size:15px;line-height:1.6;color:rgba(235,235,245,.66);background:radial-gradient(120% 70% at 50% 30%,#1d1d22 0,#000 72%)}
 #camMsg .big{order:-1;font-size:17px;font-weight:600;color:#000;background:#fff;border:0;border-radius:999px;padding:14px 32px;min-width:160px}
 #camMsg .link{color:#64b5ff}
-#camTools{position:absolute;right:12px;bottom:calc(var(--deckH,300px) + 26px);z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#camTools{position:absolute;right:12px;bottom:calc(var(--deckH,300px) + 20px);z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #toolMenu{display:flex;flex-direction:column;align-items:flex-end;gap:8px;animation:pop .22s var(--ease)}
 @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.96)}}
 #camTools button{display:flex;align-items:center;gap:8px;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--glassLine);color:#fff;border-radius:999px;height:44px;min-width:44px;padding:0 16px;font-size:15px;font-weight:600;white-space:nowrap}
@@ -54,21 +54,22 @@ header h1 .ver{display:none}
 #btnTools .ic{stroke-width:2.6;width:20px;height:20px}
 #btnTools.on{background:#fff!important;color:#000!important}
 #camTools button.on{background:var(--warn);color:#000;border-color:transparent}
-#muteTag{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 58px);z-index:3;background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:13px;font-weight:600;border-radius:999px;padding:0 14px;height:36px;line-height:36px;display:none}
+#muteTag{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:3;background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:13px;font-weight:600;border-radius:999px;padding:0 14px;height:36px;line-height:36px;display:none}
 #muteTag.show{display:block}
 body:has(#topBar:not(.hidden)) #muteTag{display:none}
-#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--deckH,300px) + 34px);z-index:3;max-width:calc(100% - 140px);background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:14px;font-weight:600;border-radius:999px;padding:0 16px;height:36px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
+body:has(#muteTag.show) header h1{visibility:hidden}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--deckH,300px) + 24px);z-index:3;max-width:calc(100% - 140px);background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:15px;font-weight:600;border-radius:999px;padding:0 16px;height:36px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
 #hint.show{display:block;animation:pop .22s var(--ease)}
-#pauseTag{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 68px + 100dvh - var(--deckH,300px) - 28px) / 2);transform:translate(-50%,-50%);z-index:3;background:var(--warn);color:#000;font-size:17px;font-weight:600;border:0;border-radius:999px;padding:0 24px;height:50px;display:none;white-space:nowrap}
+#pauseTag{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 96px + 100dvh - var(--deckH,300px) - 84px) / 2);transform:translate(-50%,-50%);z-index:3;background:var(--warn);color:#000;font-size:17px;font-weight:600;border:0;border-radius:999px;padding:0 24px;height:50px;display:none;white-space:nowrap}
 #cam.paused #pauseTag{display:block}
 /* OK・NGは、枠の真ん中に丸い印を1つ */
-#flash{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 68px + 100dvh - var(--deckH,300px) - 28px) / 2);z-index:2;width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--round);font-size:40px;font-weight:700;opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.8);transition:transform .38s cubic-bezier(.34,1.56,.64,1),opacity .14s;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+#flash{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 96px + 100dvh - var(--deckH,300px) - 84px) / 2);z-index:2;width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--round);font-size:40px;font-weight:700;opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.8);transition:transform .38s cubic-bezier(.34,1.56,.64,1),opacity .14s;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 #flash.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #flash.ok{background:rgba(43,178,76,.9);color:#fff}
 #flash.ng{background:rgba(255,59,48,.92);color:#fff}
-#flash.warn{background:rgba(255,159,10,.92);color:#000;font-size:30px}
-#flash.info{background:rgba(255,255,255,.88);color:#000;font-size:30px;width:96px;height:96px}
-#edge{position:fixed;inset:0;pointer-events:none;z-index:15;transition:box-shadow .14s}
+#flash.warn{background:rgba(255,159,10,.92);color:#000;font-size:34px}
+#flash.info{background:rgba(255,255,255,.88);color:#000;font-size:34px;width:96px;height:96px}
+#edge{position:fixed;inset:0;border-radius:52px;pointer-events:none;z-index:15;transition:box-shadow .14s}
 #edge.ok{box-shadow:inset 0 0 0 5px var(--okbg)}
 #edge.ng{box-shadow:inset 0 0 0 5px var(--ngbg)}
 #edge.warn{box-shadow:inset 0 0 0 5px var(--warn)}
@@ -85,12 +86,12 @@ main{display:flex;flex-direction:column;gap:8px}
 #result .head,#result .sub,#ruleBadge{grid-column:2}
 #result .head{font-size:22px;font-weight:700;line-height:1.25}
 #result .sub{font-size:15px;color:var(--dim);word-break:break-all;white-space:pre-line;max-height:2.7em;overflow:hidden;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.35}
-#result.info{background:transparent;column-gap:0;padding:8px 12px}
+#result.info{background:transparent;column-gap:0}
 #result.info #resIcon,#result.info #ruleBadge,#result.hold #resIcon{display:none}
 #result.ok,#result.ng{color:#fff}
 #result.ok{background:var(--okbg)} #result.ng{background:var(--ngbg)} #result.warn{background:var(--warn);color:#000}
 #result.ok .head.big,#result.ng .head.big{font-family:var(--round);font-size:34px;font-weight:700;line-height:1.05}
-#result.ok .sub,#result.ng .sub{color:rgba(255,255,255,.92);max-height:1.4em} #result.warn .sub{color:rgba(0,0,0,.7)}
+#result.ok .sub,#result.ng .sub{color:rgba(255,255,255,.92)} #result.ok .sub{max-height:1.4em} #result.warn .sub{color:rgba(0,0,0,.7)}
 #result.ok #resIcon,#result.ng #resIcon{background:rgba(255,255,255,.24);color:#fff}
 #result.warn #resIcon{background:rgba(0,0,0,.12);color:#000}
 #ruleBadge{font-size:13px;color:var(--dim);margin-top:3px}
@@ -99,6 +100,7 @@ main{display:flex;flex-direction:column;gap:8px}
 #result.hold{column-gap:0}
 #result .tapnote,#result .reslink{grid-column:3;grid-row:1/span 3;border:0;margin-left:10px;font-size:15px;font-weight:600;border-radius:999px;padding:0 18px;height:50px;white-space:nowrap}
 #result .tapnote{display:none;background:#fff;color:var(--ngbg)}
+#result.hold .tapnote{grid-column:1/-1;grid-row:4;width:100%;margin:10px 0 0}
 #result.hold .tapnote{display:block}
 #result .reslink{display:block;background:rgba(255,255,255,.16);color:#fff}
 /* モード別の表示 */
@@ -159,10 +161,11 @@ main{display:flex;flex-direction:column;gap:8px}
 @keyframes rise{from{transform:translateY(105%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.sheet.open,.sheet.open .box,.sheet.leaving,.sheet.leaving .box,#toolMenu,#hint.show{animation:none}.sheet.leaving{display:none}}
 .sheet .box{background:var(--bg);background:var(--sheetGlass);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);width:calc(100% - 16px);margin:0 8px max(8px,calc(env(safe-area-inset-bottom) - 16px));max-height:calc(100dvh - env(safe-area-inset-top) - 24px);overflow-y:auto;border-radius:40px;padding:8px 18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3);border:.5px solid var(--line)}
-.sheet .box::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 4px}
-.sheet h2{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;font-size:17px;font-weight:600;text-align:center;min-height:48px;margin-bottom:8px}
+
+.sheet h2{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;font-size:17px;font-weight:600;text-align:center;min-height:52px;margin:0 -18px 8px;padding:4px 14px 0;position:sticky;top:-8px;z-index:1;background:var(--sheetGlass);-webkit-backdrop-filter:blur(40px);backdrop-filter:blur(40px)}
 .sheet h2::before{content:""}
-.xbtn{width:36px;height:36px;justify-self:end;border-radius:50%;border:0;background:var(--panel2);color:var(--dim);display:flex;align-items:center;justify-content:center;padding:0}
+.xbtn{width:36px;height:36px;position:relative;justify-self:end;border-radius:50%;border:0;background:var(--panel2);color:var(--dim);display:flex;align-items:center;justify-content:center;padding:0}
+.xbtn::after{content:"";position:absolute;inset:-4px}
 .xbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .sheet h3{font-size:13px;font-weight:500;color:var(--dim);margin:22px 18px 7px}
 .menu .row{width:100%;border:0;border-bottom:.5px solid var(--line);text-align:left;color:var(--text);cursor:pointer}
@@ -199,13 +202,15 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 .li .v{flex:1;font-family:var(--mono);word-break:break-all;font-size:13px}
 .li.done{opacity:.5}
 .li .st{font-size:11px;font-weight:700}
+#sheetList .menu .row:not(.danger){color:var(--accent)}
 /* リンクを開く前の確認 */
 .linkcard{background:var(--panel);border-radius:26px;padding:18px}
 .linkcard .lk{font-size:13px;color:var(--dim);font-weight:500}
-.linkcard .host{font-size:28px;font-weight:700;word-break:break-all;margin-top:2px;line-height:1.2}
+.linkcard .host{font-size:34px;font-weight:700;word-break:break-all;margin-top:2px;line-height:1.2}
 .linkcard .hostsub{font-size:15px;color:var(--dim);word-break:break-all;margin-top:4px}
 .linkcard .hostsub:empty{display:none}
 .linkcard .href{font-family:var(--mono);font-size:13px;color:var(--dim);word-break:break-all;margin-top:10px;max-height:4.8em;overflow:hidden}
+.link-btns{flex-direction:column}.link-btns button{flex:none;width:100%}
 .linkwarn{margin:10px 0 0;padding:14px 18px 14px 34px;border-radius:26px;background:rgba(255,159,10,.14);color:var(--warnText);font-size:15px;line-height:1.55;font-weight:600}
 /* 知らせ: 上から */
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translate(-50%,-8px);background:rgba(30,30,34,.78);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;border-radius:22px;padding:10px 18px;font-size:15px;font-weight:600;opacity:0;transition:opacity .2s,transform .3s var(--ease);pointer-events:none;z-index:30;max-width:calc(100% - 32px);line-height:1.45;text-align:center}
@@ -240,7 +245,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <div id="camTools">
     <div id="toolMenu" class="hidden">
       <button id="btnPause">一時停止</button>
-      <button id="btnZoom" class="hidden">1x</button>
+      <button id="btnZoom" class="hidden">1×</button>
       <button id="btnTorch" class="hidden">ライト</button>
       <button id="btnSwitch" class="hidden">カメラ切替</button>
     </div>
@@ -300,8 +305,8 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <div class="counts" id="histToday"></div>
   <p class="note hidden" id="histNear" style="color:var(--warnText)">履歴がいっぱいに近づいています。CSVで保存してから消してください。</p>
   <div class="btns"><button class="pri wide" id="btnShare">CSVで保存・共有</button></div>
-  <div class="group menu" style="margin-top:10px"><button class="row danger" id="btnClearHist"><span>履歴を消す</span></button></div>
   <div id="hist"></div>
+  <div class="group menu" style="margin-top:14px"><button class="row danger" id="btnClearHist"><span>履歴を消す</span></button></div>
 </div></div>
 
 <!-- スマホに入れる・人に送る -->
@@ -311,7 +316,8 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <div class="btns"><button class="pri" id="btnInstall">ホーム画面に追加</button></div>
   <p class="note" id="installNote"></p>
   <h3>ほかの人に送る（LINEなど）</h3>
-  <div class="btns"><button class="pri" id="btnCopyLink">リンクと案内をコピー</button><button id="btnShareLink">共有メニューで送る</button></div>
+  <div class="btns"><button class="wide" id="btnCopyLink">リンクと案内をコピー</button></div>
+  <div class="group menu" style="margin-top:10px"><button class="row" id="btnShareLink"><span>共有メニューで送る</span><span class="chev">›</span></button></div>
   <p class="note">コピーしたら、LINEのトークに貼り付けて送ってください。受け取った人がリンクを押すと、LINEの中ではなくSafariやChromeで開きます。送る文（このまま使えます）：</p>
   <textarea id="sendText" readonly></textarea>
 </div></div>
@@ -350,7 +356,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <p class="note">読まないコードを外すと、速く・誤読が少なくなります。</p>
 
   <h3>その他</h3>
-  <div class="btns"><button id="btnExport">設定とリストを書き出す</button><label class="btns" style="margin:0;flex:1"><button type="button" id="btnImportLabel" style="width:100%">設定とリストを読み込む</button><input type="file" id="importFile" accept=".json,application/json" class="hidden"></label></div>
+  <div class="group menu"><button class="row" id="btnExport"><span>設定とリストを書き出す</span><span class="chev">›</span></button><button type="button" class="row" id="btnImportLabel"><span>設定とリストを読み込む</span><span class="chev">›</span></button></div><input type="file" id="importFile" accept=".json,application/json" class="hidden">
   <p class="note" id="aboutText"></p>
 </div></div>
 
@@ -382,12 +388,12 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <div class="host" id="linkHost"></div>
     <div class="hostsub" id="linkSub"></div>
     <div class="href" id="linkHref"></div>
+    <button class="sbtn" id="btnLinkCopy" style="margin-top:10px">コピー</button>
   </div>
   <ul class="linkwarn hidden" id="linkWarn"></ul>
   <p class="note">記録はもう済んでいます。心当たりのないリンクは開かないでください。</p>
-  <div class="btns">
+  <div class="btns link-btns">
     <button class="pri" id="btnLinkOpen">開く</button>
-    <button id="btnLinkCopy">コピー</button>
     <button data-close id="btnLinkNo">開かない</button>
   </div>
 </div></div>
