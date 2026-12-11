@@ -40,24 +40,22 @@ fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'sw.js'), pv(fs.readFileSync(path.join(root, 'src/sw.js'), 'utf8')).replace('__VERSION__', version));
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), pv(fs.readFileSync(path.join(root, 'src/manifest.webmanifest'), 'utf8')));
 
-// アイコン（PNG）を作る: 濃い背景にバーコード風の縞と緑のチェック
+const ICON_C = [[0xf4, 0xac, 0x00], [0xff, 0xff, 0xff], [0xff, 0xff, 0xff]]; // 地（オレンジ #F4AC00）・左・右（白）
+// アイコン: 錦工業のロゴのNマーク（ロゴの元データ .ai の形をそのまま使う）。照合スキャナーはオレンジ地に白（ロゴN9と同じ）
+const NM = [[[0, 0], [0.501, 0.2248], [0.501, 0.4993], [0.25, 0.3865], [0.25, 0.8878], [0, 1]], [[1, 1], [0.499, 0.7752], [0.499, 0.5007], [0.75, 0.6135], [0.75, 0.1122], [1, 0]]];
+const inPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
 function png(size, scale = 1) {
-  // scale<1: 中身を中央に寄せる（maskable用の安全域に収める）
+  // scale<1: マークを小さくして中央に寄せる（maskable用の安全域に収める）
+  const mark = 0.6 * scale, off = (1 - mark) / 2, SS = 4;
   const px = Buffer.alloc(size * size * 4);
-  const set = (x, y, r, g, b) => { const i = (y * size + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; };
-  const bars = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const u = 0.5 + (x / size - 0.5) / scale, v = 0.5 + (y / size - 0.5) / scale;
-    let c = [0x11, 0x13, 0x18];
-    if (u > 0.18 && u < 0.82 && v > 0.2 && v < 0.62) {
-      const k = Math.floor((u - 0.18) / 0.64 * bars.length);
-      c = bars[k] ? [0xee, 0xf0, 0xf5] : [0x11, 0x13, 0x18];
+    let r = 0, g = 0, b = 0;
+    for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
+      const u = ((x + (sx + 0.5) / SS) / size - off) / mark, v = ((y + (sy + 0.5) / SS) / size - off) / mark;
+      const c = inPoly([u, v], NM[0]) ? ICON_C[1] : inPoly([u, v], NM[1]) ? ICON_C[2] : ICON_C[0];
+      r += c[0]; g += c[1]; b += c[2];
     }
-    // チェックマーク
-    const cx = u - 0.5, cy = v - 0.78;
-    const onLine = (ax, ay, bx, by) => { const t = Math.max(0, Math.min(1, ((cx - ax) * (bx - ax) + (cy - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); const dx = cx - (ax + t * (bx - ax)), dy = cy - (ay + t * (by - ay)); return dx * dx + dy * dy < 0.045 ** 2; };
-    if (onLine(-0.14, 0, -0.04, 0.09) || onLine(-0.04, 0.09, 0.16, -0.1)) c = [0x16, 0xc7, 0x84];
-    set(x, y, ...c);
+    const n = SS * SS, i = (y * size + x) * 4; px[i] = Math.round(r / n); px[i + 1] = Math.round(g / n); px[i + 2] = Math.round(b / n); px[i + 3] = 255;
   }
   const raw = Buffer.alloc((size * 4 + 1) * size);
   for (let y = 0; y < size; y++) { raw[y * (size * 4 + 1)] = 0; px.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4); }

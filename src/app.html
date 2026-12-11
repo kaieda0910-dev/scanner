@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#06122a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,12 +17,14 @@
 <title>コード照合スキャナー</title>
 <style>
 /* v5: カメラを画面いっぱいに。操作は浮いた半透明の板に（今のiPhoneの見た目）。角の丸みは外から内へそろえる */
-:root{color-scheme:light dark;--okbg:#2bb24c;--ngbg:#ff3b30;--okText:#248a3d;--warnText:#c93400;--ngText:#d70015;--bg:#f2f2f7;--panel:#fff;--panel2:#e9e9ee;--line:rgba(60,60,67,.14);--text:#000;--dim:#6e6e73;--ok:#34c759;--ng:#ff3b30;--warn:#ff9f0a;--accent:#007aff;--shadow:none;
-  --glass:rgba(30,30,34,.5);--glassLine:rgba(255,255,255,.18);--sheetGlass:rgba(242,242,247,.86);
+:root{color-scheme:light dark;--okbg:#2bb24c;--ngbg:#ff3b30;--okText:#248a3d;--warnText:#8a5300;--ngText:#d70015;--bg:#f2f4f8;--panel:#fff;--panel2:#e6ebf3;--line:rgba(0,30,70,.12);--text:#0b1526;--dim:#56667d;--ok:#34c759;--ng:#ff3b30;--warn:#f4ac00;--accent:#003d7c;--shadow:none;
+  /* 錦工業のロゴの色（ロゴの元データ: C100 M85 Y25 と M40 Y100。画面ではロゴN2と同じ #003D7C と #F4AC00） */
+  --brand:#003d7c;--brand2:#f4ac00;--night:#06122a;
+  --glass:rgba(6,18,42,.55);--glassLine:rgba(255,255,255,.18);--sheetGlass:rgba(244,246,250,.9);
   --maru:"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","ヒラギノ丸ゴ ProN W4","ヒラギノ丸ゴ Pro W4","Hiragino Sans",system-ui,"Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo",sans-serif;--round:ui-rounded,"SF Pro Rounded",var(--maru);--mono:ui-monospace,"SF Mono",Menlo,monospace;--ease:cubic-bezier(.32,.72,0,1)}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--panel:rgba(118,118,128,.2);--panel2:rgba(118,118,128,.28);--line:rgba(84,84,88,.5);--text:#fff;--dim:rgba(235,235,245,.6);--ok:#30d158;--ng:#ff453a;--accent:#0a84ff;--okText:#30d158;--warnText:#ff9f0a;--ngText:#ff453a;--sheetGlass:rgba(28,28,30,.82)}}
+@media (prefers-color-scheme:dark){:root{--bg:#06122a;--panel:rgba(120,150,210,.14);--panel2:rgba(120,150,210,.22);--line:rgba(140,170,220,.18);--text:#fff;--dim:#a9b8cf;--ok:#30d158;--ng:#ff453a;--accent:#2366c8;--okText:#30d158;--warnText:#f4ac00;--ngText:#ff453a;--sheetGlass:rgba(12,26,54,.88)}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:#000;color:#fff;font-family:var(--round);height:100%;-webkit-font-smoothing:antialiased;font-feature-settings:"palt";letter-spacing:0}
+html,body{background:var(--night);color:#fff;font-family:var(--round);height:100%;-webkit-font-smoothing:antialiased;font-feature-settings:"palt";letter-spacing:0}
 body{position:relative;height:100dvh;overflow:hidden;overscroll-behavior:none}
 button,select,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .12s ease,background-color .2s,color .2s,opacity .2s}
@@ -31,21 +33,23 @@ svg{display:block}
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 上: 画面名と三本線だけ。カメラの上に浮かせる */
 header{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 12px 0 22px;pointer-events:none}
-header h1{flex:1;font-size:15px;font-weight:600;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 10px rgba(0,0,0,.45)}
+header h1{flex:1;display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:600;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 10px rgba(0,0,0,.45)}
 header h1 .ver{display:none}
+header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
+.nmark{width:28px;height:28px;flex-shrink:0;padding:5px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(0,10,40,.35)}
 #btnMenu{pointer-events:auto;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:#fff;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--glassLine);padding:0}
 #btnMenu .ic{width:20px;height:20px}
 /* カメラ（画面いっぱい） */
-#cam{position:absolute;inset:0;background:#000;overflow:hidden}
+#cam{position:absolute;inset:0;background:var(--night);overflow:hidden}
 #cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 #guide{--gc:#fff;--s:44px;position:absolute;left:11%;right:11%;top:calc(env(safe-area-inset-top) + 96px);bottom:calc(var(--deckH,300px) + 84px);border-radius:30px;box-shadow:0 0 0 999px rgba(0,0,0,.24);pointer-events:none;transition:box-shadow .3s}
 /* 角だけの線（丸みに沿う） */
 #guide::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--gc);transition:border-color .3s;
   -webkit-mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s));mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s))}
 #cam.paused #guide{--gc:var(--warn)}
-#camMsg{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px 28px calc(var(--deckH,300px) + 20px);font-size:15px;line-height:1.6;color:rgba(235,235,245,.66);background:radial-gradient(120% 70% at 50% 30%,#1d1d22 0,#000 72%)}
+#camMsg{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px 28px calc(var(--deckH,300px) + 20px);font-size:15px;line-height:1.6;color:rgba(235,235,245,.66);background:radial-gradient(110% 60% at 100% 0%,rgba(35,102,200,.42),rgba(35,102,200,0) 70%),radial-gradient(120% 70% at 50% 30%,#132a57 0,var(--night) 72%)}
 #camMsg .big{order:-1;font-size:17px;font-weight:600;color:#000;background:#fff;border:0;border-radius:999px;padding:14px 32px;min-width:160px}
-#camMsg .link{color:#64b5ff}
+#camMsg .link{color:#7fb2ff}
 #camTools{position:absolute;right:12px;bottom:calc(var(--deckH,300px) + 20px);z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #toolMenu{display:flex;flex-direction:column;align-items:flex-end;gap:8px;animation:pop .22s var(--ease)}
 @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.96)}}
@@ -67,7 +71,7 @@ body:has(#muteTag.show) header h1{visibility:hidden}
 #flash.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #flash.ok{background:rgba(43,178,76,.9);color:#fff}
 #flash.ng{background:rgba(255,59,48,.92);color:#fff}
-#flash.warn{background:rgba(255,159,10,.92);color:#000;font-size:34px}
+#flash.warn{background:rgba(244,172,0,.94);color:#000;font-size:34px}
 #flash.info{background:rgba(255,255,255,.88);color:#000;font-size:34px;width:96px;height:96px}
 #edge{position:fixed;inset:0;border-radius:52px;pointer-events:none;z-index:15;transition:box-shadow .14s}
 #edge.ok{box-shadow:inset 0 0 0 5px var(--okbg)}
@@ -75,8 +79,8 @@ body:has(#muteTag.show) header h1{visibility:hidden}
 #edge.warn{box-shadow:inset 0 0 0 5px var(--warn)}
 /* 下: 浮いた1枚の板（結果・モード） */
 #deck{position:absolute;left:8px;right:8px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 16px));z-index:4;border-radius:40px;padding:10px;display:flex;flex-direction:column;gap:10px;
-  background:rgba(22,22,26,.66);-webkit-backdrop-filter:blur(32px) saturate(180%);backdrop-filter:blur(32px) saturate(180%);border:.5px solid rgba(255,255,255,.14);box-shadow:inset 0 .5px 0 rgba(255,255,255,.18),0 16px 40px rgba(0,0,0,.35);
-  --text:#fff;--dim:rgba(235,235,245,.6);--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--line:rgba(255,255,255,.1);--accent:#0a84ff;--okText:#30d158;--warnText:#ff9f0a;--ngText:#ff453a}
+  background:rgba(8,20,46,.72);-webkit-backdrop-filter:blur(32px) saturate(180%);backdrop-filter:blur(32px) saturate(180%);border:.5px solid rgba(255,255,255,.14);box-shadow:inset 0 .5px 0 rgba(255,255,255,.18),0 16px 40px rgba(0,8,30,.4);
+  --text:#fff;--dim:rgba(235,235,245,.6);--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--line:rgba(255,255,255,.1);--accent:#2366c8;--okText:#30d158;--warnText:#f4ac00;--ngText:#ff453a}
 main{display:flex;flex-direction:column;gap:8px}
 #panel:empty{display:none}
 #result{display:grid;grid-template-columns:auto 1fr auto;column-gap:14px;align-items:center;border-radius:30px;padding:12px 16px;min-height:88px;transition:background-color .2s,color .2s}
@@ -131,7 +135,9 @@ main{display:flex;flex-direction:column;gap:8px}
 .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
 .modes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;border-radius:999px;height:54px;padding:2px;font-size:11px;font-weight:600;color:rgba(235,235,245,.55)}
 .modes button .ic{width:22px;height:22px}
+.modes button{position:relative}
 .modes button.on{color:#fff;background:rgba(255,255,255,.16)}
+.modes button.on::before{content:"";position:absolute;top:4px;left:50%;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--brand2)}
 /* 履歴 */
 #histCount.warnfull{color:var(--warnText);font-weight:700}
 #sheetHist .counts{margin-bottom:4px}
@@ -152,12 +158,12 @@ main{display:flex;flex-direction:column;gap:8px}
 .help .ex{font-size:13px;color:var(--dim)}
 .modehelp{color:var(--dim);font-size:13px;padding:0 16px 14px;line-height:1.5;text-align:center}.modehelp p{margin:4px 0}
 /* シート: 板と同じ半透明の素材。端末の明るさに合わせる */
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.32);display:none;z-index:20;align-items:flex-end;color:var(--text)}
+.sheet{position:fixed;inset:0;background:rgba(3,10,28,.38);display:none;z-index:20;align-items:flex-end;color:var(--text)}
 .sheet.open{display:flex;animation:fade .3s var(--ease)}
 .sheet.open .box{animation:rise .42s var(--ease)}
 .sheet.leaving{display:flex;pointer-events:none;animation:fade .26s var(--ease) reverse forwards}
 .sheet.leaving .box{animation:rise .26s var(--ease) reverse forwards}
-@keyframes fade{from{background:rgba(0,0,0,0)}to{background:rgba(0,0,0,.32)}}
+@keyframes fade{from{background:rgba(3,10,28,0)}to{background:rgba(3,10,28,.38)}}
 @keyframes rise{from{transform:translateY(105%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.sheet.open,.sheet.open .box,.sheet.leaving,.sheet.leaving .box,#toolMenu,#hint.show{animation:none}.sheet.leaving{display:none}}
 .sheet .box{background:var(--bg);background:var(--sheetGlass);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);width:calc(100% - 16px);margin:0 8px max(8px,calc(env(safe-area-inset-bottom) - 16px));max-height:calc(100dvh - env(safe-area-inset-top) - 24px);overflow-y:auto;border-radius:40px;padding:8px 18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3);border:.5px solid var(--line)}
@@ -211,12 +217,12 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 .linkcard .hostsub:empty{display:none}
 .linkcard .href{font-family:var(--mono);font-size:13px;color:var(--dim);word-break:break-all;margin-top:10px;max-height:4.8em;overflow:hidden}
 .link-btns{flex-direction:column}.link-btns button{flex:none;width:100%}
-.linkwarn{margin:10px 0 0;padding:14px 18px 14px 34px;border-radius:26px;background:rgba(255,159,10,.14);color:var(--warnText);font-size:15px;line-height:1.55;font-weight:600}
+.linkwarn{margin:10px 0 0;padding:14px 18px 14px 34px;border-radius:26px;background:rgba(244,172,0,.16);color:var(--warnText);font-size:15px;line-height:1.55;font-weight:600}
 /* 知らせ: 上から */
-#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translate(-50%,-8px);background:rgba(30,30,34,.78);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;border-radius:22px;padding:10px 18px;font-size:15px;font-weight:600;opacity:0;transition:opacity .2s,transform .3s var(--ease);pointer-events:none;z-index:30;max-width:calc(100% - 32px);line-height:1.45;text-align:center}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translate(-50%,-8px);background:rgba(8,20,46,.86);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;border-radius:22px;padding:10px 18px;font-size:15px;font-weight:600;opacity:0;transition:opacity .2s,transform .3s var(--ease);pointer-events:none;z-index:30;max-width:calc(100% - 32px);line-height:1.45;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .hidden{display:none!important}
-#topBar{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 56px);z-index:7;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 18px;border-radius:30px;background:rgba(30,30,34,.74);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;font-size:15px;line-height:1.45}
+#topBar{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 56px);z-index:7;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 18px;border-radius:30px;background:rgba(8,20,46,.8);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;font-size:15px;line-height:1.45}
 #topBar span{flex:1}
 #topBar button{flex-shrink:0;border-radius:999px;padding:0 16px;font-weight:600;font-size:15px;height:44px;background:#fff;color:#000;border:0}
 #topBar #topBarClose{background:transparent;color:rgba(255,255,255,.7);padding:0;width:44px;font-size:18px}
@@ -230,7 +236,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 </head>
 <body>
 <header>
-  <h1><span id="appTitle">照合スキャナー</span><small class="ver" id="verTag"></small></h1>
+  <h1><svg class="nmark" viewBox="0 0 100 100" aria-hidden="true"><path fill="#003d7c" d="M0 0L50.1 22.48V49.93L25 38.65V88.78L0 100Z"/><path fill="#f4ac00" d="M100 100L49.9 77.52V50.07L75 61.35V11.22L100 0Z"/></svg><span id="appTitle">照合スキャナー</span><small class="ver" id="verTag"></small></h1>
   <button class="icon-btn menu-btn" id="btnMenu" aria-label="メニュー" title="メニュー"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </header>
 <div id="topBar" class="hidden"><span id="topBarText"></span><button id="topBarBtn"></button><button id="topBarClose" class="hidden" aria-label="閉じる">×</button></div>
