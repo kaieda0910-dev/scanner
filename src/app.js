@@ -203,8 +203,9 @@ function todayCounts(mode){
   return c;
 }
 function fmtLabel(f){ if (!f) return ''; for (var i=0;i<FORMATS.length;i++) if (FORMATS[i][0]===f) return FORMATS[i][1]; return f; }
-function renderPanel(){
-  var p = $('panel'), m = state.mode, html = '';
+/* f は、そのモードの途中の状態（2点照合の1、マスターの読み直し、リストのスキャン追加）。となりのモードの見本を出すときは空 */
+function panelHtml(m, f){
+  var html = '', pairA = f.pairA || null, nextIsMaster = !!f.nextIsMaster, listAddMode = !!f.listAddMode;
   if (m === 'pair'){
     html = '<div class="slots">'+
       '<div class="slot '+(pairA?'':'next')+'"><div class="lab"><span class="num">1</span><span>'+(pairA?esc(fmtLabel(pairA.format)):'')+'</span></div><div class="val '+(pairA?'':'empty')+'">'+(pairA?esc(shortv(pairA.value)):'—')+'</div></div>'+
@@ -218,7 +219,12 @@ function renderPanel(){
     else if (!total) html = '';
     else html = '<div class="counts"><div class="c-ok"><b>'+done+' / '+total+'</b><span>チェック済み</span></div><div class="c-warn"><b>'+(total-done)+'</b><span>残り</span></div><div><button class="sbtn" id="btnShowList">残りを見る</button></div></div>';
   }
-  p.innerHTML = html;
+  return html;
+}
+function curF(){ return { pairA:pairA, nextIsMaster:nextIsMaster, listAddMode:listAddMode }; }
+function renderPanel(){
+  var p = $('panel');
+  p.innerHTML = panelHtml(state.mode, curF());
   var b;
   if ((b=$('btnPairReset'))) b.onclick = function(){ pairA=null; renderPanel(); idleMessage(); };
   if ((b=$('btnMasterScan'))) b.onclick = function(){ if (holding){ toast('NGを確認してから変更してください'); return; } nextIsMaster=!nextIsMaster; busyUntil = Date.now()+300; renderPanel(); idleMessage(); };
@@ -228,13 +234,17 @@ function renderPanel(){
 }
 function idleMessage(){
   if (holding){ renderRuleBadge(); return; } // NGで止まっている間は、NGの表示と「確認して次へ」を消さない
-  var m = state.mode;
-  if (m==='pair') setResult('info', pairA ? '2をスキャン' : '1をスキャン', '');
-  else if (m==='master') setResult('info', state.master && !nextIsMaster ? 'コードをスキャン' : 'マスターをスキャン', state.master && !nextIsMaster ? 'マスターと同じか確認します' : '基準にするコードを1つ読みます');
-  else if (m==='list') setResult('info', listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'まず一覧を登録します', listAddMode ? 'リストに足していきます' : state.list.length ? '登録した'+state.list.length+'件にあるか確認します' : '「≡」→「照合リストを編集」で品番を貼り付けます');
-  else setResult('info','スキャンして記録','照合はしません。同じ日の2回目は「重複」');
+  var t = idleText(state.mode, curF());
+  setResult('info', t[0], t[1]);
   if (!stream && !$('camMsg').classList.contains('hidden') && !$('btnStart').classList.contains('hidden')) $('resSub').textContent = '上の「'+$('btnStart').textContent+'」を押してください';
   renderRuleBadge();
+}
+function idleText(m, f){
+  var pairA = f.pairA, nextIsMaster = f.nextIsMaster, listAddMode = f.listAddMode;
+  if (m==='pair') return [pairA ? '2をスキャン' : '1をスキャン', ''];
+  if (m==='master') return [state.master && !nextIsMaster ? 'コードをスキャン' : 'マスターをスキャン', state.master && !nextIsMaster ? 'マスターと同じか確認します' : '基準にするコードを1つ読みます'];
+  if (m==='list') return [listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'まず一覧を登録します', listAddMode ? 'リストに足していきます' : state.list.length ? '登録した'+state.list.length+'件にあるか確認します' : '「≡」→「照合リストを編集」で品番を貼り付けます'];
+  return ['スキャンして記録','照合はしません。同じ日の2回目は「重複」'];
 }
 var MODE_NAME = { pair:'2点照合', master:'マスター照合', list:'リスト照合', read:'記録のみ' };
 /* 使い方（各モードを初めて開いたときに1回だけ出す。メニューの「使い方」からいつでも見られる） */
@@ -252,13 +262,16 @@ function showHelp(m){
   openSheet('sheetHelp');
 }
 function firstHelp(m){ if (state.helpSeen[m] || holding || sheetOpen()) return; state.helpSeen[m] = true; saveState(); showHelp(m); }
+/* 切り替えてよいか（NGで止まっている、読みかけ・追加の途中なら聞く） */
+function canSwitch(m){
+  if (holding){ toast('NGを確認してから切り替えてください'); return false; }
+  if (m === state.mode) return false;
+  if (pairA && !confirm('1を読み取り済みです。取り消して切り替えますか？')) return false;
+  if (listAddMode && !confirm('スキャン追加をやめて切り替えますか？')) return false;
+  return true;
+}
 function setMode(m, force){
-  if (!force){
-    if (holding){ toast('NGを確認してから切り替えてください'); return; }
-    if (m === state.mode) return;
-    if (pairA && !confirm('1を読み取り済みです。取り消して切り替えますか？')) return;
-    if (listAddMode && !confirm('スキャン追加をやめて切り替えますか？')) return;
-  }
+  if (!force && !canSwitch(m)) return;
   state.mode = m; saveState();
   pairA = null; nextIsMaster = false; listAddMode = false;
   scanGen++; tracker.reset(); label = null; busyUntil = Date.now() + 400;
@@ -499,11 +512,40 @@ function decodeAll(input, invert, many){
     });
 }
 
-/* 下の板の高さを CSS に渡す（枠やボタンを板の上に置くため） */
+/* 下の板の高さを CSS に渡す（枠やボタンを板の上に置くため）
+   読み取りの枠（--guideB）は、モードで大きさが変わらないように、いちばん背の高い「マスター」の板の高さに合わせる。
+   板がそれより高くなったとき（NGで止まった、手入力を開いた など）だけ、枠を板に重ならないよう縮める */
+var refDeck = { key:'', h:0 };
+function masterDeckH(d){
+  var key = window.innerWidth + 'x' + window.innerHeight;
+  if (refDeck.key === key && refDeck.h) return refDeck.h;
+  var c = d.cloneNode(true), h = 0; // 同じ見た目のまま測るため id は残す（測ったらすぐ外す）
+  c.style.visibility = 'hidden'; c.style.pointerEvents = 'none'; c.setAttribute('aria-hidden', 'true');
+  try{
+    var r = c.querySelector('#result'), t = idleText('master', {}), x;
+    r.className = 'info';
+    if ((x = c.querySelector('#resHead'))) x.textContent = t[0];
+    if ((x = c.querySelector('#resSub'))) x.textContent = t[1];
+    if ((x = c.querySelector('#panel'))) x.innerHTML = panelHtml('master', {});
+    if ((x = c.querySelector('#manual'))) x.classList.add('hidden');
+    if ((x = c.querySelector('#mainGhost'))) x.innerHTML = '';
+    if ((x = c.querySelector('main'))) x.style.transform = '';
+    document.body.appendChild(c); h = c.offsetHeight;
+  }catch(e){}
+  if (c.parentNode) c.parentNode.removeChild(c);
+  if (h) refDeck = { key:key, h:h };
+  return h;
+}
+function setDeckH(){
+  var d = $('deck'); if (!d) return;
+  var h = d.offsetHeight, ref = masterDeckH(d) || h;
+  document.documentElement.style.setProperty('--deckH', h + 'px');
+  document.documentElement.style.setProperty('--guideB', (Math.max(ref, h) + 84) + 'px');
+}
 (function(){
   var d = $('deck'); if (!d) return;
-  function setH(){ document.documentElement.style.setProperty('--deckH', d.offsetHeight + 'px'); }
-  setH(); if (window.ResizeObserver) new ResizeObserver(setH).observe(d); else window.addEventListener('resize', setH);
+  setDeckH(); if (window.ResizeObserver) new ResizeObserver(setDeckH).observe(d);
+  window.addEventListener('resize', setDeckH);
 })();
 
 /* ---------- カメラ ---------- */
@@ -943,7 +985,124 @@ $('btnListResetChecks').onclick = function(){ if (!confirm('チェックを全�
 $('btnListClear').onclick = function(){ if (!confirm('リストを空にします。よろしいですか？')) return; state.list=[]; state.checked=Object.create(null); saveState(); syncListText(); renderPanel(); idleMessage(); };
 
 /* ---------- モード切替 ---------- */
-Array.prototype.forEach.call($('modes').children, function(b){ b.onclick = function(){ unlockAudio(); setMode(b.dataset.mode); }; });
+/* ---------- 下の板を横にスワイプして、となりのモードへ（2点照合 ⇄ マスター ⇄ リスト照合 ⇄ 記録のみ） ----------
+   金型管理と同じ動き: 板の中身が指についてきて、となりのモードが横から出てくる。
+   指を離したとき、板の幅の1/4より動かしたか、すばやくはらったら となりへ。そうでなければ元にもどる。
+   下のモードを押したときも、同じように横にすべって切り替わる。カメラは切り替えでは動かさない。
+   次のときはスワイプしない（ほかの動きとぶつからないように）:
+   ・カメラの上（読み取り中に指が当たっても切り替わらないように。金型管理のQRのカメラと同じ）
+   ・画面の左右のはし（Safari の「戻る・進む」）、下のモードのボタン・入力欄の上から始めたとき
+   ・シートが開いているとき、NGで止まっているとき、手入力の欄に打っているとき、2本指のとき、縦に動かしたとき */
+var MODES = ['pair','master','list','read'], SWIPE_EDGE = 24, SWIPE_PART = 0.25, SWIPE_FLICK = 0.5;
+var sw = null, slideTimer = 0;
+function lessMotion(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+function slideW(){ var d = $('deck'); return (d && d.clientWidth) || window.innerWidth || 375; }
+function slidePlace(el, x, ms){
+  el.style.willChange = 'transform';
+  el.style.transition = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.8,.2,1)' : 'none';
+  el.style.transform = 'translateX(' + x + 'px)';
+}
+function clearSlide(){
+  clearTimeout(slideTimer); slideTimer = 0;
+  var m = document.querySelector('#deck main'), g = $('mainGhost');
+  m.style.transform = m.style.transition = m.style.willChange = '';
+  g.style.transform = g.style.transition = g.style.willChange = ''; g.style.display = ''; g.innerHTML = '';
+}
+/* となりのモードの見本（何も読んでいないときの見た目）。id は付けない */
+var GHOST_ID = { result:'gres', resIcon:'gresIcon', ruleBadge:'gruleBadge', btnPairReset:'gPairReset' };
+function stripIds(root){
+  Array.prototype.forEach.call(root.querySelectorAll('[id]'), function(n){ var c = GHOST_ID[n.id]; if (c) n.classList.add(c); n.removeAttribute('id'); });
+  Array.prototype.forEach.call(root.querySelectorAll('input,button,select,textarea'), function(n){ n.tabIndex = -1; });
+  return root;
+}
+function fillGhostPreview(m){
+  var g = $('mainGhost'), t = idleText(m, {});
+  g.innerHTML = '<div id="result" class="info"><div class="head"></div><div class="sub"></div><div id="ruleBadge"></div></div><div id="panel"></div>';
+  g.querySelector('.head').textContent = t[0]; g.querySelector('.sub').textContent = t[1];
+  g.querySelector('#panel').innerHTML = panelHtml(m, {});
+  stripIds(g); g.style.display = 'flex';
+}
+function fillGhostSnapshot(){
+  var g = $('mainGhost'), m = document.querySelector('#deck main'), c = m.cloneNode(true);
+  var f = c.querySelector('#manual'); if (f && f.parentNode) f.parentNode.removeChild(f);
+  stripIds(c); g.innerHTML = c.innerHTML; g.style.display = 'flex';
+}
+/* 切り替えは先にすませ（setMode）、見た目だけ横にすべらせる。dx は指で動かした分 */
+function slideSwitch(m, dx){
+  var from = state.mode, d = MODES.indexOf(m) - MODES.indexOf(from);
+  if (!d || holding){ clearSlide(); setMode(m); return; } // 同じモード・NGで止まっているときは今まで通り（知らせはsetModeが出す）
+  var main = document.querySelector('#deck main'), g = $('mainGhost');
+  if (!canSwitch(m)){ cancelDrag(); return; }
+  if (lessMotion()){ clearSlide(); setMode(m, true); return; }
+  var w = slideW(); d = d > 0 ? 1 : -1; dx = dx || 0;
+  fillGhostSnapshot(); // 今の中身を写しにして、外へすべらせる
+  setMode(m, true);    // 本物の中身は新しいモードに（読み取りもすぐ新しいモードで）
+  slidePlace(g, dx, 0); slidePlace(main, dx + d * w, 0);
+  void main.offsetWidth;
+  var ms = Math.round(Math.max(170, 320 * (1 - Math.min(1, Math.abs(dx) / w))));
+  slidePlace(g, -d * w, ms); slidePlace(main, 0, ms);
+  clearTimeout(slideTimer); slideTimer = setTimeout(clearSlide, ms + 40);
+}
+function swipeTo(dir){
+  var i = MODES.indexOf(state.mode) + dir;
+  if (i < 0 || i >= MODES.length) return false;
+  slideSwitch(MODES[i], 0); return true;
+}
+function swipeBlocked(el){
+  for (var n = el; n && n !== document.body; n = n.parentNode){
+    if (n.nodeType !== 1) continue;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || n.isContentEditable) return true;
+    if (n.id === 'modes' || n.id === 'btnMenu' || n.id === 'cam') return true;
+    if (n.scrollWidth > n.clientWidth + 1){ var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; }
+  }
+  return false;
+}
+document.addEventListener('touchstart', function(e){
+  sw = null;
+  if (e.touches.length !== 1 || sheetOpen() || holding || document.activeElement === $('manualInput')) return;
+  var t = e.touches[0], w = window.innerWidth || 375;
+  if (t.clientX < SWIPE_EDGE || t.clientX > w - SWIPE_EDGE) return;
+  if (!e.target || !e.target.closest || !e.target.closest('#deck') || swipeBlocked(e.target)) return;
+  if (slideTimer) clearSlide(); // 前のすべりの途中なら、すぐ終わらせる
+  sw = { x:t.clientX, y:t.clientY, lx:t.clientX, lt:Date.now(), v:0, dir:0, dx:0, dy:0, nb:'' };
+}, { passive:true });
+document.addEventListener('touchmove', function(e){
+  if (!sw) return;
+  if (e.touches.length !== 1){ cancelDrag(); return; }
+  var t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, now = Date.now();
+  if (!sw.dir){
+    if (Math.abs(dx) <= 12 && Math.abs(dy) <= 12) return;
+    if (Math.abs(dx) > Math.abs(dy) * 1.8) sw.dir = 1; else { sw = null; return; } // 縦の動きならやめる
+  }
+  if (e.cancelable) e.preventDefault();
+  var dt = now - sw.lt; if (dt > 0) sw.v = 0.6 * ((t.clientX - sw.lx) / dt) + 0.4 * sw.v;
+  sw.lx = t.clientX; sw.lt = now; sw.dx = dx; sw.dy = dy;
+  var i = MODES.indexOf(state.mode), n = MODES[i + (dx < 0 ? 1 : -1)] || '', w = slideW(), main = document.querySelector('#deck main'), g = $('mainGhost');
+  if (n !== sw.nb){
+    if (n) fillGhostPreview(n); else { g.style.display = ''; g.innerHTML = ''; }
+    sw.nb = n;
+  }
+  var x = n ? dx : dx / 3; // はしのモードより先はないので、少しだけ動いて重くする
+  slidePlace(main, x, 0);
+  if (n) slidePlace(g, x + (dx < 0 ? w : -w), 0);
+}, { passive:false });
+function cancelDrag(){
+  var s = sw; sw = null;
+  if (!s || !s.dir) return;
+  var main = document.querySelector('#deck main'), g = $('mainGhost'), w = slideW(), ms = 220;
+  slidePlace(main, 0, ms);
+  if (s.nb) slidePlace(g, s.dx < 0 ? w : -w, ms);
+  clearTimeout(slideTimer); slideTimer = setTimeout(clearSlide, ms + 40);
+}
+document.addEventListener('touchend', function(){
+  var s = sw;
+  if (!s || !s.dir){ sw = null; return; }
+  var w = slideW(), go = s.nb && (Math.abs(s.dx) > w * SWIPE_PART || (Math.abs(s.dx) > 30 && Math.abs(s.v) > SWIPE_FLICK && (s.v < 0) === (s.dx < 0)));
+  if (go){ unlockAudio(); slideSwitch(s.nb, s.dx); sw = null; } // 左へはらうと右どなりのモード（slideSwitch で取りやめたときは元にもどす）
+  else cancelDrag();
+}, { passive:true });
+document.addEventListener('touchcancel', function(){ cancelDrag(); }, { passive:true });
+Array.prototype.forEach.call($('modes').children, function(b){ b.onclick = function(){ unlockAudio(); if (sw) cancelDrag(); slideSwitch(b.dataset.mode, 0); }; }); // 下のモードを押しても横にすべって切り替わる
 
 /* 2点照合: 1つ目を置いたままにしない */
 setInterval(function(){
@@ -956,7 +1115,7 @@ setInterval(function(){
 /* ---------- 起動 ---------- */
 document.addEventListener('touchend', unlockAudio, { passive:true });
 document.addEventListener('click', unlockAudio);
-$('verTag').textContent = APP_LABEL; $('menuVer').textContent = 'コード照合スキャナー ' + APP_LABEL;
+$('verTag').textContent = APP_LABEL; $('menuVer').textContent = 'コード照合スキャナー ' + APP_LABEL + '（' + APP_VERSION + '）';
 setMode(state.mode, true);
 showManual(state.showManual);
 renderHist();
@@ -1074,5 +1233,5 @@ renderInstall();
 if ('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }
-window.__app = { onCode:onCode, onFrame:function(rs, w, h){ onFrame(rs, scanGen, w, h); }, setMode:setMode, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, sendUrl:SEND_URL, sendText:SEND_ALL, inApp:IN_APP, inLine:IN_LINE, tracker:tracker, get pairA(){ return pairA; } };
+window.__app = { onCode:onCode, onFrame:function(rs, w, h){ onFrame(rs, scanGen, w, h); }, setMode:setMode, swipeTo:swipeTo, slideSwitch:slideSwitch, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, sendUrl:SEND_URL, sendText:SEND_ALL, inApp:IN_APP, inLine:IN_LINE, tracker:tracker, get pairA(){ return pairA; } };
 })();

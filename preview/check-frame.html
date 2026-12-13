@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>frame check (temporary)</title>
+<style>body{font:13px sans-serif;background:#ddd;margin:8px}iframe{border:1px solid #000;margin:4px;vertical-align:top}pre{font-size:13px}</style></head>
+<body><pre id="out">running…</pre><div id="frames"></div>
+<script>
+try{ localStorage.setItem('csp_state_v2', JSON.stringify({ helpSeen:{pair:true,master:true,list:true,read:true}, autoPicked:true })); }catch(e){}
+var sizes = [[430,834],[393,759],[375,548]], modes = ['pair','master','list','read'], out = [];
+function run(i){
+  if (i >= sizes.length){ document.getElementById('out').textContent = out.join('\n'); return; }
+  var f = document.createElement('iframe'); f.width = sizes[i][0]; f.height = sizes[i][1]; f.src = 'index.html?check=' + i;
+  document.getElementById('frames').appendChild(f);
+  f.onload = function(){
+    setTimeout(function(){
+      var w = f.contentWindow, d = f.contentDocument, line = sizes[i].join('x') + ': ';
+      var cm = d.getElementById('camMsg'); if (cm) cm.style.display = 'none';
+      d.getElementById('cam').style.background = '#556';
+      var j = 0;
+      (function step(){
+        if (j >= modes.length){ out.push(line); setTimeout(function(){ w.__app.setMode('master', true); run(i + 1); }, 50); return; }
+        w.__app.setMode(modes[j], true);
+        setTimeout(function(){
+          var g = d.getElementById('guide').getBoundingClientRect(), dk = d.getElementById('deck').getBoundingClientRect();
+          line += modes[j] + '[frame ' + Math.round(g.width) + 'x' + Math.round(g.height) + ' top ' + Math.round(g.top) + ', deck ' + Math.round(dk.height) + ', gap ' + Math.round(dk.top - g.bottom) + '] ';
+          j++; step();
+        }, 120);
+      })();
+    }, 1500);
+  };
+}
+run(0);
+</script></body></html>

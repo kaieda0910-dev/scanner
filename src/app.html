@@ -32,8 +32,12 @@ button:active,.row:active,.btnlike:active{transform:scale(.97)}
 svg{display:block}
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 上: 画面名と三本線だけ。カメラの上に浮かせる */
-header{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 12px 0 22px;pointer-events:none}
-header h1{flex:1;display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:600;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 10px rgba(0,0,0,.45)}
+header{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:flex-start;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 12px 0 16px;pointer-events:none}
+/* 金型管理と同じ: 左上に小さくロゴ「NISHIKI 照合スキャナー」、その下に今の画面名を大きく */
+header .htext{flex:1;min-width:0;display:flex;flex-direction:column}
+header .brand{display:flex;align-items:center;gap:8px;height:32px;font-size:12px;font-weight:600;letter-spacing:.12em;color:rgba(255,255,255,.78);white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+header .brand b{font-family:var(--round);font-weight:700;color:#fff;letter-spacing:.2em}
+header h1{min-width:0;margin:2px 0 0 2px;font-size:28px;font-weight:700;line-height:1.2;letter-spacing:.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 12px rgba(0,0,0,.5)}
 header h1 .ver{display:none}
 header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
 .nmark{width:28px;height:28px;flex-shrink:0;padding:5px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(0,10,40,.35)}
@@ -42,7 +46,9 @@ header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
 /* カメラ（画面いっぱい） */
 #cam{position:absolute;inset:0;background:var(--night);overflow:hidden}
 #cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-#guide{--gc:#fff;--s:44px;position:absolute;left:11%;right:11%;top:calc(env(safe-area-inset-top) + 96px);bottom:calc(var(--deckH,300px) + 84px);border-radius:30px;box-shadow:0 0 0 999px rgba(0,0,0,.24);pointer-events:none;transition:box-shadow .3s}
+/* 読み取りの枠: どのモードでも同じ大きさ（いちばん背の高いマスターの板に合わせた高さ。--guideB は app.js が入れる） */
+:root{--guideT:calc(env(safe-area-inset-top) + 100px);--guideB:calc(var(--deckH,300px) + 84px)}
+#guide{--gc:#fff;--s:44px;position:absolute;left:11%;right:11%;top:var(--guideT);bottom:var(--guideB);border-radius:30px;box-shadow:0 0 0 999px rgba(0,0,0,.24);pointer-events:none;transition:box-shadow .3s}
 /* 角だけの線（丸みに沿う） */
 #guide::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--gc);transition:border-color .3s;
   -webkit-mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s));mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s))}
@@ -61,13 +67,13 @@ header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
 #muteTag{position:absolute;left:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:3;background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:13px;font-weight:600;border-radius:999px;padding:0 14px;height:36px;line-height:36px;display:none}
 #muteTag.show{display:block}
 body:has(#topBar:not(.hidden)) #muteTag{display:none}
-body:has(#muteTag.show) header h1{visibility:hidden}
+body:has(#muteTag.show) header .htext{visibility:hidden}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--deckH,300px) + 24px);z-index:3;max-width:calc(100% - 140px);background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--glassLine);color:#fff;font-size:15px;font-weight:600;border-radius:999px;padding:0 16px;height:36px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
 #hint.show{display:block;animation:pop .22s var(--ease)}
-#pauseTag{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 96px + 100dvh - var(--deckH,300px) - 84px) / 2);transform:translate(-50%,-50%);z-index:3;background:var(--warn);color:#000;font-size:17px;font-weight:600;border:0;border-radius:999px;padding:0 24px;height:50px;display:none;white-space:nowrap}
+#pauseTag{position:absolute;left:50%;top:calc((var(--guideT) + 100dvh - var(--guideB)) / 2);transform:translate(-50%,-50%);z-index:3;background:var(--warn);color:#000;font-size:17px;font-weight:600;border:0;border-radius:999px;padding:0 24px;height:50px;display:none;white-space:nowrap}
 #cam.paused #pauseTag{display:block}
 /* OK・NGは、枠の真ん中に丸い印を1つ */
-#flash{position:absolute;left:50%;top:calc((env(safe-area-inset-top) + 96px + 100dvh - var(--deckH,300px) - 84px) / 2);z-index:2;width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--round);font-size:40px;font-weight:700;opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.8);transition:transform .38s cubic-bezier(.34,1.56,.64,1),opacity .14s;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+#flash{position:absolute;left:50%;top:calc((var(--guideT) + 100dvh - var(--guideB)) / 2);z-index:2;width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--round);font-size:40px;font-weight:700;opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.8);transition:transform .38s cubic-bezier(.34,1.56,.64,1),opacity .14s;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 #flash.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #flash.ok{background:rgba(43,178,76,.9);color:#fff}
 #flash.ng{background:rgba(255,59,48,.92);color:#fff}
@@ -78,35 +84,37 @@ body:has(#muteTag.show) header h1{visibility:hidden}
 #edge.ng{box-shadow:inset 0 0 0 5px var(--ngbg)}
 #edge.warn{box-shadow:inset 0 0 0 5px var(--warn)}
 /* 下: 浮いた1枚の板（結果・モード） */
-#deck{position:absolute;left:8px;right:8px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 16px));z-index:4;border-radius:40px;padding:10px;display:flex;flex-direction:column;gap:10px;
+#deck{position:absolute;left:8px;right:8px;bottom:max(8px,calc(env(safe-area-inset-bottom) - 16px));z-index:4;border-radius:40px;padding:10px;display:flex;flex-direction:column;gap:10px;overflow:hidden;
   background:rgba(8,20,46,.72);-webkit-backdrop-filter:blur(32px) saturate(180%);backdrop-filter:blur(32px) saturate(180%);border:.5px solid rgba(255,255,255,.14);box-shadow:inset 0 .5px 0 rgba(255,255,255,.18),0 16px 40px rgba(0,8,30,.4);
   --text:#fff;--dim:rgba(235,235,245,.6);--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--line:rgba(255,255,255,.1);--accent:#2366c8;--okText:#30d158;--warnText:#f4ac00;--ngText:#ff453a}
-main{display:flex;flex-direction:column;gap:8px}
+main{display:flex;flex-direction:column;gap:8px;position:relative}
+/* 横にスワイプしている間に、となりのモードを出す板（中身は app.js が入れる） */
+#mainGhost{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;pointer-events:none;display:none}
 #panel:empty{display:none}
-#result{display:grid;grid-template-columns:auto 1fr auto;column-gap:14px;align-items:center;border-radius:30px;padding:12px 16px;min-height:88px;transition:background-color .2s,color .2s}
-#resIcon{grid-row:1/span 3;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
-#resIcon svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;display:none}
-#result.info #resIcon .i-info,#result.ok #resIcon .i-ok,#result.ng #resIcon .i-ng,#result.warn #resIcon .i-warn{display:block}
-#result .head,#result .sub,#ruleBadge{grid-column:2}
-#result .head{font-size:22px;font-weight:700;line-height:1.25}
-#result .sub{font-size:15px;color:var(--dim);word-break:break-all;white-space:pre-line;max-height:2.7em;overflow:hidden;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.35}
-#result.info{background:transparent;column-gap:0}
-#result.info #resIcon,#result.info #ruleBadge,#result.hold #resIcon{display:none}
-#result.ok,#result.ng{color:#fff}
-#result.ok{background:var(--okbg)} #result.ng{background:var(--ngbg)} #result.warn{background:var(--warn);color:#000}
-#result.ok .head.big,#result.ng .head.big{font-family:var(--round);font-size:34px;font-weight:700;line-height:1.05}
-#result.ok .sub,#result.ng .sub{color:rgba(255,255,255,.92)} #result.ok .sub{max-height:1.4em} #result.warn .sub{color:rgba(0,0,0,.7)}
-#result.ok #resIcon,#result.ng #resIcon{background:rgba(255,255,255,.24);color:#fff}
-#result.warn #resIcon{background:rgba(0,0,0,.12);color:#000}
-#ruleBadge{font-size:13px;color:var(--dim);margin-top:3px}
-#ruleBadge:empty,#result.ok #ruleBadge{display:none}
-#result.ng #ruleBadge{color:rgba(255,255,255,.85)} #result.warn #ruleBadge{color:rgba(0,0,0,.6)}
-#result.hold{column-gap:0}
-#result .tapnote,#result .reslink{grid-column:3;grid-row:1/span 3;border:0;margin-left:10px;font-size:15px;font-weight:600;border-radius:999px;padding:0 18px;height:50px;white-space:nowrap}
-#result .tapnote{display:none;background:#fff;color:var(--ngbg)}
-#result.hold .tapnote{grid-column:1/-1;grid-row:4;width:100%;margin:10px 0 0}
-#result.hold .tapnote{display:block}
-#result .reslink{display:block;background:rgba(255,255,255,.16);color:#fff}
+:is(#result,.gres){display:grid;grid-template-columns:auto 1fr auto;column-gap:14px;align-items:center;border-radius:30px;padding:12px 16px;min-height:88px;transition:background-color .2s,color .2s}
+:is(#resIcon,.gresIcon){grid-row:1/span 3;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+:is(#resIcon,.gresIcon) svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;display:none}
+:is(#result,.gres).info :is(#resIcon,.gresIcon) .i-info,:is(#result,.gres).ok :is(#resIcon,.gresIcon) .i-ok,:is(#result,.gres).ng :is(#resIcon,.gresIcon) .i-ng,:is(#result,.gres).warn :is(#resIcon,.gresIcon) .i-warn{display:block}
+:is(#result,.gres) .head,:is(#result,.gres) .sub,:is(#ruleBadge,.gruleBadge){grid-column:2}
+:is(#result,.gres) .head{font-size:22px;font-weight:700;line-height:1.25}
+:is(#result,.gres) .sub{font-size:15px;color:var(--dim);word-break:break-all;white-space:pre-line;max-height:2.7em;overflow:hidden;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.35}
+:is(#result,.gres).info{background:transparent;column-gap:0}
+:is(#result,.gres).info :is(#resIcon,.gresIcon),:is(#result,.gres).info :is(#ruleBadge,.gruleBadge),:is(#result,.gres).hold :is(#resIcon,.gresIcon){display:none}
+:is(#result,.gres).ok,:is(#result,.gres).ng{color:#fff}
+:is(#result,.gres).ok{background:var(--okbg)} :is(#result,.gres).ng{background:var(--ngbg)} :is(#result,.gres).warn{background:var(--warn);color:#000}
+:is(#result,.gres).ok .head.big,:is(#result,.gres).ng .head.big{font-family:var(--round);font-size:34px;font-weight:700;line-height:1.05}
+:is(#result,.gres).ok .sub,:is(#result,.gres).ng .sub{color:rgba(255,255,255,.92)} :is(#result,.gres).ok .sub{max-height:1.4em} :is(#result,.gres).warn .sub{color:rgba(0,0,0,.7)}
+:is(#result,.gres).ok :is(#resIcon,.gresIcon),:is(#result,.gres).ng :is(#resIcon,.gresIcon){background:rgba(255,255,255,.24);color:#fff}
+:is(#result,.gres).warn :is(#resIcon,.gresIcon){background:rgba(0,0,0,.12);color:#000}
+:is(#ruleBadge,.gruleBadge){font-size:13px;color:var(--dim);margin-top:3px}
+:is(#ruleBadge,.gruleBadge):empty,:is(#result,.gres).ok :is(#ruleBadge,.gruleBadge){display:none}
+:is(#result,.gres).ng :is(#ruleBadge,.gruleBadge){color:rgba(255,255,255,.85)} :is(#result,.gres).warn :is(#ruleBadge,.gruleBadge){color:rgba(0,0,0,.6)}
+:is(#result,.gres).hold{column-gap:0}
+:is(#result,.gres) .tapnote,:is(#result,.gres) .reslink{grid-column:3;grid-row:1/span 3;border:0;margin-left:10px;font-size:15px;font-weight:600;border-radius:999px;padding:0 18px;height:50px;white-space:nowrap}
+:is(#result,.gres) .tapnote{display:none;background:#fff;color:var(--ngbg)}
+:is(#result,.gres).hold .tapnote{grid-column:1/-1;grid-row:4;width:100%;margin:10px 0 0}
+:is(#result,.gres).hold .tapnote{display:block}
+:is(#result,.gres) .reslink{display:block;background:rgba(255,255,255,.16);color:#fff}
 /* モード別の表示 */
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .slot{position:relative;background:var(--panel);border-radius:24px;padding:10px 14px;min-width:0;transition:background-color .25s}
@@ -117,7 +125,7 @@ main{display:flex;flex-direction:column;gap:8px}
 .slot.next .lab .num{background:#fff;color:#000}
 .slot .val{font-family:var(--mono);font-size:15px;font-weight:500;word-break:break-all;margin-top:4px;min-height:1.3em}
 .slot .val.empty{color:var(--dim);font-family:inherit;font-weight:400;font-size:13px}
-#btnPairReset{position:absolute;right:6px;top:4px}
+:is(#btnPairReset,.gPairReset){position:absolute;right:6px;top:4px}
 .link{background:none;border:0;color:var(--accent);font-size:15px;padding:0}
 .sbtn{background:var(--panel2);border:0;color:var(--accent);border-radius:999px;min-height:44px;padding:0 14px;font-size:13px;font-weight:600}
 #deck .sbtn{color:#fff}
@@ -133,11 +141,11 @@ main{display:flex;flex-direction:column;gap:8px}
 #manual button{background:#fff;color:#000;border:0;border-radius:999px;padding:0 20px;font-weight:600;height:48px}
 /* モード（下のカプセル） */
 .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
-.modes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;border-radius:999px;height:54px;padding:2px;font-size:11px;font-weight:600;color:rgba(235,235,245,.55)}
-.modes button .ic{width:22px;height:22px}
+.modes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;border-radius:999px;height:56px;padding:2px;font-size:13px;font-weight:600;color:rgba(235,235,245,.55);white-space:nowrap}
+.modes button .ic{width:24px;height:24px}
 .modes button{position:relative}
 .modes button.on{color:#fff;background:rgba(255,255,255,.16)}
-.modes button.on::before{content:"";position:absolute;top:4px;left:50%;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--brand2)}
+.modes button.on::before{content:"";position:absolute;top:5px;left:50%;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--brand2)}
 /* 履歴 */
 #histCount.warnfull{color:var(--warnText);font-weight:700}
 #sheetHist .counts{margin-bottom:4px}
@@ -229,14 +237,17 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 #topBar.hidden{display:none!important}
 #sendText{min-height:150px;font-family:inherit;font-size:15px}
 #haptic{position:absolute;left:-9999px}
-@media (max-height:700px){ #guide{top:calc(env(safe-area-inset-top) + 58px)} .slot{padding:7px 12px} #result{padding:9px 14px;min-height:72px} #resIcon{width:38px;height:38px} #result .head{font-size:20px} #result.ok .head.big,#result.ng .head.big{font-size:28px} main{gap:6px} .modes button{height:48px} #flash{width:104px;height:104px;font-size:32px} }
-@media (max-height:600px){ #result .sub{-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical} }
-@media (max-width:359px){ header h1{font-size:13px} #camTools button{padding:0 12px;font-size:13px} .counts b{font-size:19px} }
+@media (max-height:700px){ :root{--guideT:calc(env(safe-area-inset-top) + 58px)} header .htext{flex-direction:row;align-items:center;gap:8px} header .brand b,header .brand span{display:none} header h1{font-size:20px;margin:0} .slot{padding:7px 12px} :is(#result,.gres){padding:9px 14px;min-height:72px} :is(#resIcon,.gresIcon){width:38px;height:38px} :is(#result,.gres) .head{font-size:20px} :is(#result,.gres).ok .head.big,:is(#result,.gres).ng .head.big{font-size:28px} main{gap:6px} .modes button{height:48px} #flash{width:104px;height:104px;font-size:32px} }
+@media (max-height:600px){ :is(#result,.gres) .sub{-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical} }
+@media (max-width:359px){ header h1{font-size:22px} .modes button{font-size:12px} #camTools button{padding:0 12px;font-size:13px} .counts b{font-size:19px} }
 </style>
 </head>
 <body>
 <header>
-  <h1><svg class="nmark" viewBox="0 0 100 100" aria-hidden="true"><path fill="#003d7c" d="M0 0L50.1 22.48V49.93L25 38.65V88.78L0 100Z"/><path fill="#f4ac00" d="M100 100L49.9 77.52V50.07L75 61.35V11.22L100 0Z"/></svg><span id="appTitle">照合スキャナー</span><small class="ver" id="verTag"></small></h1>
+  <div class="htext">
+    <div class="brand"><svg class="nmark" viewBox="0 0 100 100" aria-hidden="true"><path fill="#003d7c" d="M0 0L50.1 22.48V49.93L25 38.65V88.78L0 100Z"/><path fill="#f4ac00" d="M100 100L49.9 77.52V50.07L75 61.35V11.22L100 0Z"/></svg><b>NISHIKI</b><span>照合スキャナー</span></div>
+    <h1><span id="appTitle">照合スキャナー</span><small class="ver" id="verTag"></small></h1>
+  </div>
   <button class="icon-btn menu-btn" id="btnMenu" aria-label="メニュー" title="メニュー"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </header>
 <div id="topBar" class="hidden"><span id="topBarText"></span><button id="topBarBtn"></button><button id="topBarClose" class="hidden" aria-label="閉じる">×</button></div>
@@ -273,6 +284,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <button type="submit">確定</button>
   </form>
 </main>
+<div id="mainGhost" aria-hidden="true"></div>
 <nav class="modes" id="modes" aria-label="モード">
   <button data-mode="pair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="7" height="14" rx="1.5"/><rect x="14.5" y="5" width="7" height="14" rx="1.5"/><path d="M11 10.5h2M11 13.5h2"/></svg><span>2点照合</span></button>
   <button data-mode="master"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>マスター</span></button>
@@ -293,7 +305,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <div class="group menu" style="margin-top:20px">
     <button class="row" id="btnHelp"><span>使い方</span><span class="chev">›</span></button>
     <button class="row" id="btnSettings"><span>設定</span><span class="chev">›</span></button>
-    <button class="row" id="btnSend"><span>ホーム画面に追加・共有</span><span class="chev">›</span></button>
+    <button class="row" id="btnSend"><span>ホーム画面に追加・人に送る</span><span class="chev">›</span></button>
   </div>
   <p class="note" id="menuVer" style="text-align:center;margin-top:16px"></p>
 </div></div>
@@ -317,7 +329,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <!-- スマホに入れる・人に送る -->
 <div class="sheet" id="sheetSend"><div class="box">
-  <h2>ホーム画面に追加・共有 <button class="xbtn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2>
+  <h2>ホーム画面に追加・人に送る <button class="xbtn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2>
   <h3>このスマホのホーム画面に入れる</h3>
   <div class="btns"><button class="pri" id="btnInstall">ホーム画面に追加</button></div>
   <p class="note" id="installNote"></p>
