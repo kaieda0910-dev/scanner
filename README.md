@@ -21,7 +21,8 @@ Safariで開いて、共有ボタン→「ホーム画面に追加」で、ア�
 
 - カメラが画面いっぱいに出て、下の半透明の板に結果とモードが並びます（v5）。
 - 文字はiPhoneに入っているヒラギノ丸ゴシックです。英数字はSF Pro Rounded、読んだコードは見分けやすい等幅の書体のままです（v6）。
-- 右上の「≡」（メニュー）: 履歴（OK・NGの記録とCSV保存）、写真から読む、手入力、照合リストの編集、使い方、設定、スマホに入れる・人に送る。
+- 右上の「≡」（メニュー）: 履歴（OK・NGの記録とCSV保存）、写真から読む、手入力、照合リストの編集、使い方、設定、ホーム画面に追加・人に送る。
+- 下の板を横にスワイプしてもモードを切り替えられます。読み取りの枠はどのモードでも同じ大きさです。
 - カメラ右下の「…」: 一時停止・ズーム・ライト・カメラ切替。
 - 2点照合は、読む順を「1」「2」で表示します。
 
@@ -49,6 +50,7 @@ DEPS=. node tests/ui-v4.test.cjs
 DEPS=. node tests/ui-v5-bugs.test.cjs
 DEPS=. node tests/ui-v5-r2.test.cjs
 DEPS=. node tests/migrate-v2.test.cjs   # v2で保存したデータを読めるか
+DEPS=. node tests/ui-kanagata-style.test.cjs   # 見出し・横スワイプ・枠の大きさ
 ```
 
 読み取りには [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)（MIT / Apache-2.0）を使っています。
