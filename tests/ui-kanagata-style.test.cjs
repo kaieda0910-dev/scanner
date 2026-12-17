@@ -40,7 +40,7 @@ function swipe(w, d, target, x0, x1) {
     const app = w.__app;
     // 見出し: ロゴ「NISHIKI 照合スキャナー」と、その下に今の画面名
     ok(d.querySelector('header .brand b').textContent === 'NISHIKI' && /照合スキャナー/.test(d.querySelector('header .brand').textContent), '見出しにロゴ「NISHIKI 照合スキャナー」');
-    ok($('appTitle').textContent === '2点照合' && $('appTitle').closest('h1'), '画面名を見出しに大きく: ' + $('appTitle').textContent);
+    ok($('appTitle').textContent === '1:1照合' && $('appTitle').closest('h1'), '画面名を見出しに大きく: ' + $('appTitle').textContent);
     // 版: メニューのいちばん下に「コード照合スキャナー v6（ビルド版）」
     ok(/^コード照合スキャナー v6（\d{4}\.\d+\.\d+-[0-9a-f]{6}）$/.test($('menuVer').textContent), 'メニューの下に版とビルド: ' + $('menuVer').textContent);
     ok(/ホーム画面に追加・人に送る/.test($('btnSend').textContent), 'メニューの名前を金型管理と同じに');
@@ -51,7 +51,7 @@ function swipe(w, d, target, x0, x1) {
     // 下の板をスワイプ: 左へ → マスター、右へ → 2点照合
     const res = $('result');
     swipe(w, d, res, 300, 120); await sleep(10);
-    ok(app.state.mode === 'master' && $('appTitle').textContent === 'マスター照合', '左へはらうと右どなり（マスター）: ' + app.state.mode);
+    ok(app.state.mode === 'master' && $('appTitle').textContent === '1:n照合', '左へはらうと右どなり（マスター）: ' + app.state.mode);
     ok(!$('mainGhost').querySelector('[id]'), 'すべっている間の写しに id がない（同じ id が2つにならない）');
     await sleep(400);
     ok($('mainGhost').innerHTML === '' && !d.querySelector('#deck main').style.transform, 'すべり終わったら元の形にもどる');

@@ -246,7 +246,7 @@ function idleText(m, f){
   if (m==='list') return [listAddMode ? '追加するコードをスキャン' : state.list.length ? 'コードをスキャン' : 'まず一覧を登録します', listAddMode ? 'リストに足していきます' : state.list.length ? '登録した'+state.list.length+'件にあるか確認します' : '「≡」→「照合リストを編集」で品番を貼り付けます'];
   return ['スキャンして記録','照合はしません。同じ日の2回目は「重複」'];
 }
-var MODE_NAME = { pair:'2点照合', master:'マスター照合', list:'リスト照合', read:'記録のみ' };
+var MODE_NAME = { pair:'1:1照合', master:'1:n照合', list:'リスト照合', read:'記録のみ' };
 /* 使い方（各モードを初めて開いたときに1回だけ出す。メニューの「使い方」からいつでも見られる） */
 var HELP = {
   pair:   { what:'2つのコードが同じかを確かめます。', how:['「1」のコードを読む','「2」のコードを読む','同じならOK、違えばNG'], ex:'例: 製品のラベルと、箱のラベル' },

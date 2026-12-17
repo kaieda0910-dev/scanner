@@ -286,8 +286,8 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 </main>
 <div id="mainGhost" aria-hidden="true"></div>
 <nav class="modes" id="modes" aria-label="モード">
-  <button data-mode="pair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="7" height="14" rx="1.5"/><rect x="14.5" y="5" width="7" height="14" rx="1.5"/><path d="M11 10.5h2M11 13.5h2"/></svg><span>2点照合</span></button>
-  <button data-mode="master"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>マスター</span></button>
+  <button data-mode="pair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="7" height="14" rx="1.5"/><rect x="14.5" y="5" width="7" height="14" rx="1.5"/><path d="M11 10.5h2M11 13.5h2"/></svg><span>1:1照合</span></button>
+  <button data-mode="master"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>1:n照合</span></button>
   <button data-mode="list"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M4 18.5l1.5 1.5L8 17.5M11 7h9M11 13h9M11 19h9"/></svg><span>リスト照合</span></button>
   <button data-mode="read"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg><span>記録のみ</span></button>
 </nav>
@@ -353,15 +353,15 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <div class="row hidden" id="rowSplit">区切り文字 <input type="text" id="sSplitChar" style="width:60px"> の <input type="number" id="sSplitIndex" min="1"> 番目</div>
     <div class="row hidden" id="rowRange"><span><input type="number" id="sRangeStart" min="1"> 文字目から</span><span><input type="number" id="sRangeLength" min="0"> 文字（0=最後まで）</span></div>
   </div>
-  <details class="more"><summary>くわしい説明</summary>「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。マスター照合とリスト照合では「読み取った値がマスター（リストのコード）を含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターやリストに読み取りで登録したときは、取り出した部分を登録します（手で入れた値やリストの文字はそのまま使います）。2点照合では両方から取り出します。取り出せないときは全体で比べます。業界ラベルなどの区切り記号（GS/RS）は「|」として扱うので、区切り文字に「|」を指定すると分けられます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</details>
+  <details class="more"><summary>くわしい説明</summary>「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。1:n照合とリスト照合では「読み取った値がマスター（リストのコード）を含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターやリストに読み取りで登録したときは、取り出した部分を登録します（手で入れた値やリストの文字はそのまま使います）。1:1照合では両方から取り出します。取り出せないときは全体で比べます。業界ラベルなどの区切り記号（GS/RS）は「|」として扱うので、区切り文字に「|」を指定すると分けられます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</details>
   <div class="group" style="margin-top:10px"><div class="row">試す<input type="text" id="sTest" placeholder="値を入れると比べる部分を表示" style="max-width:70%"></div></div>
   <div class="note" id="sTestOut"></div>
 
   <h3>動き</h3>
   <div class="group">
     <div class="row"><span class="t">NGで止める<small>「確認して次へ」で再開</small></span><input type="checkbox" id="sHoldNG" switch></div>
-    <div class="row"><span class="t">次へ進むまで<small>2点照合・OKのあと・秒</small></span><input type="number" id="sNextDelay" min="0" step="0.5"></div>
-    <div class="row"><span class="t">1の取り消し<small>2点照合・秒・0で取り消さない</small></span><input type="number" id="sPairTimeout" min="0" step="5"></div>
+    <div class="row"><span class="t">次へ進むまで<small>1:1照合・OKのあと・秒</small></span><input type="number" id="sNextDelay" min="0" step="0.5"></div>
+    <div class="row"><span class="t">1の取り消し<small>1:1照合・秒・0で取り消さない</small></span><input type="number" id="sPairTimeout" min="0" step="5"></div>
     <div class="row"><span class="t">同じコードの間隔<small>続けて読まない秒数</small></span><input type="number" id="sGap" min="0.2" step="0.1"></div>
     <div class="row">音を鳴らす<input type="checkbox" id="sSound" switch></div>
     <div class="row"><span class="t">振動<small>iPhoneでは効かないことがあります</small></span><input type="checkbox" id="sVibrate" switch></div>

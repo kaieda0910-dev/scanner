@@ -192,7 +192,7 @@
   }
 
   var RESULT_LABEL = { OK: 'OK', NG: 'NG', READ: '読取', DUP: '重複', DONE: '済', INFO: '登録' };
-  var MODE_LABEL = { pair: '2点照合', master: 'マスター照合', list: 'リスト照合', read: '記録のみ' };
+  var MODE_LABEL = { pair: '1:1照合', master: '1:n照合', list: 'リスト照合', read: '記録のみ' };
 
   function toCSV(history) {
     var rows = [['日時', 'モード', '結果', '読み取った値', '比較した相手', 'コード種類', 'メモ']];
