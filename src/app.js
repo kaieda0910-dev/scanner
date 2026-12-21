@@ -45,13 +45,23 @@ var FORMATS = [
 ];
 var DEFAULT_SETTINGS = {
   rules: C.withDefaults({}),
-  holdNG: true, nextDelay: 1.0, gap: 0.8, pairTimeout: 30, sound: true, vibrate: true, wake: true,
+  holdNG: true, nextDelay: 0.3, gap: 0.4, pairTimeout: 30, sound: true, vibrate: true, wake: true,
   formats: ['QRCode','MicroQRCode','EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','ITF','Codabar','DataMatrix']
 };
 var history = load(LS.hist, []);
 if (!Array.isArray(history)) history = [];
 history = history.filter(function(h){ return h && typeof h.value === 'string' && typeof h.t === 'number'; });
 var settings = C.sanitizeSettings(load(LS.settings, {}), DEFAULT_SETTINGS);
+// 読み取りを速くした版（2026-12-21）: 前の最初の値（OKのあと1秒・同じコードの間隔0.8秒）のまま保存されていたら、新しい最初の値にする。自分で変えた値はそのまま
+(function(){ var key = LS.settings + '_speed1'; try{ if (localStorage.getItem(key)) return; }catch(e){ return; }
+  var raw = load(LS.settings, null), changed = false;
+  if (raw && typeof raw === 'object'){
+    if (+raw.nextDelay === 1){ settings.nextDelay = DEFAULT_SETTINGS.nextDelay; changed = true; }
+    if (+raw.gap === 0.8){ settings.gap = DEFAULT_SETTINGS.gap; changed = true; }
+  }
+  if (changed) save(LS.settings, settings);
+  try{ localStorage.setItem(key, '1'); }catch(e){}
+})();
 var stLoaded = load(LS.state, {}) || {};
 var state = {
   mode: ['pair','master','list','read'].indexOf(stLoaded.mode) >= 0 ? stLoaded.mode : 'pair',
@@ -302,7 +312,7 @@ function onCode(value, format, raw){
       renderPanel();
       setResult('info','2をスキャン','1: '+shortv(value));
       flash('info','1',500); feedback('INFO');
-      busyUntil = now + 400;
+      busyUntil = now + 300;
       return;
     }
     var ok = C.matches(pairA.value, value, rules, true);
@@ -311,17 +321,17 @@ function onCode(value, format, raw){
     pairA = null; renderPanel();
     if (ok){
       var d = Math.max(0, +settings.nextDelay||0)*1000;
-      busyUntil = now + Math.max(d, 400);
+      busyUntil = now + Math.max(d, 300);
       setTimeout(function(){ if (!holding && state.mode==='pair' && !pairA) setResult('info','1をスキャン','前回: OK '+shortv(value)); }, d+50);
     }
     return;
   }
   if (m === 'master'){
-    if (nextIsMaster || !state.master){ setMaster(C.refForm(value, rules) || value); busyUntil = now + 600; return; }
+    if (nextIsMaster || !state.master){ setMaster(C.refForm(value, rules) || value); busyUntil = now + 400; return; }
     var ok2 = C.matches(state.master, value, rules, false);
     addHist({result: ok2?'OK':'NG', value:value, ref:state.master, format:format});
     judge(ok2, '読み取り: '+shortv(value)+'\nマスター: '+shortv(state.master));
-    renderPanel(); busyUntil = now + 500;
+    renderPanel(); busyUntil = now + 300;
     return;
   }
   if (m === 'list'){
@@ -348,7 +358,7 @@ function onCode(value, format, raw){
         judge(true, key+label+'\n'+done+' / '+state.list.length+' 件'+(done===state.list.length?'  全部そろいました':''));
       }
     }
-    renderPanel(); busyUntil = now + 500;
+    renderPanel(); busyUntil = now + 300;
     return;
   }
   // 読取のみ（同じ日の重複を知らせる）
@@ -406,10 +416,10 @@ $('result').addEventListener('click', function(){ unlockAudio(); if (holding) re
 
 /* ---------- カメラ映像からの判定（複数コード・安定化） ---------- */
 // 1枚のラベルにコードが複数あるとき（QRとJANなど）、少し待ってから決める
-var PICK_SETTLE = 250;  // どれを読むか選ぶ前に待つ時間
+var PICK_SETTLE = 120;  // どれを読むか選ぶ前に待つ時間
 var NG_SETTLE = 500;    // 不一致と決める前に、同じラベルの一致するコードが見えるのを待つ時間
 var SETTLE_MAX = 1200;  // 待つのはここまで
-var LABEL_GONE = 1500;  // 2点照合で判定したラベルは、これだけ写らなくなるまで読み直さない
+var LABEL_GONE = 600;  // 2点照合で判定したラベルは、これだけ写らなくなるまで読み直さない
 var label = null;       // 最後に判定したラベル {texts: そのラベルで見えたコード, last: 最後に見えた時刻}
 function onFrame(results, gen, w, h){
   if (gen !== scanGen) return;
@@ -435,7 +445,7 @@ function onFrame(results, gen, w, h){
   }
   if (m === 'pair' && pairA && !pairA.cleared){
     // 1つ目のコードが枠から外れたら、2つ目を受け付ける
-    if (now - tracker.lastSeenOf(pairA.raw) >= Math.max(tracker.gapMs, 600)){
+    if (now - tracker.lastSeenOf(pairA.raw) >= Math.max(tracker.gapMs, 300)){
       // 1つ目のラベルの他のコード（JANなど）はそのまま読まない。それ以外はもう一度読めるようにする
       var sib = label ? label.texts : {};
       present.forEach(function(p){ if (!sib[p.text]) tracker.forget(p.text); });
@@ -492,14 +502,15 @@ function initDecoder(){
   }
   return zxReady;
 }
-var frameNo = 0, invertUntil = 0;
-// 白黒反転のコードも読むが、毎回だと遅くなるのでカメラは3回に1回だけ（写真はいつも）
-function readerOpts(invert, many){
-  return { formats: settings.formats.length ? settings.formats : [], tryHarder:true, tryRotate:true, tryInvert:!!invert, tryDownscale:true, textMode:'Plain',
+var frameNo = 0, invertUntil = 0, lastInvertAt = 0;
+// 白黒反転のコードも読むが、毎回だと遅くなるのでカメラは0.2秒に1回だけ（写真はいつも）
+// quick: カメラは毎フレーム読むので、1回おきに軽い読み方（tryHarder なし）にして電池と発熱を抑える
+function readerOpts(invert, many, quick){
+  return { formats: settings.formats.length ? settings.formats : [], tryHarder:!quick, tryRotate:true, tryInvert:!!invert, tryDownscale:true, textMode:'Plain',
     maxNumberOfSymbols: many ? 255 : 4 };
 }
-function decodeAll(input, invert, many){
-  return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts(invert, many)); })
+function decodeAll(input, invert, many, quick){
+  return initDecoder().then(function(){ return ZXingWASM.readBarcodes(input, readerOpts(invert, many, quick)); })
     .then(function(rs){
       var out = [], seen = Object.create(null);
       (rs||[]).forEach(function(r){
@@ -687,16 +698,17 @@ document.addEventListener('keydown', function(){ lastActive = Date.now(); }, tru
 function scheduleTick(id){
   if (id !== loopId) return;
   if (video.requestVideoFrameCallback) rvfcHandle = video.requestVideoFrameCallback(function(){ tick(id); });
-  else setTimeout(function(){ tick(id); }, 60);
+  else setTimeout(function(){ tick(id); }, 30);
 }
 function tick(id){
   if (id !== loopId) return;
   var now = Date.now(); lastFrameAt = now;
   if (!paused && !holding && now - lastActive > IDLE_MS && document.visibilityState === 'visible'){ setPaused(true); hint('使っていないので休止中'); }
-  // 何も映っていない間は少しゆっくり（電池の節約）
-  var interval = now - lastFoundAt < 3000 ? 70 : 150;
+  // カメラの映像が来るたびに読む。3秒以上何も読めていない間だけ、1フレームおき（電池の節約）
+  var interval = now - lastFoundAt < 3000 ? 0 : 50;
   if (decoding || paused || sheetOpen() || video.readyState < 2 || document.visibilityState!=='visible' || now - lastDecodeAt < interval){
-    setTimeout(function(){ scheduleTick(id); }, 40); return;
+    if (decoding || now - lastDecodeAt < interval) scheduleTick(id); else setTimeout(function(){ scheduleTick(id); }, 40);
+    return;
   }
   var vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh){ setTimeout(function(){ scheduleTick(id); }, 100); return; }
   // ガイド枠の範囲だけを切り出して読む（速く、枠外のコードを拾わない）
@@ -714,7 +726,9 @@ function tick(id){
   catch(e){ setTimeout(function(){ scheduleTick(id); }, 200); return; } // 画面の切り替え中などは次で
   decoding = true; lastDecodeAt = now;
   var gen = scanGen;
-  decodeAll(img, (++frameNo % 3) === 0 || Date.now() < invertUntil || tracker.pending(Date.now())).then(function(rs){
+  var inv = Date.now() < invertUntil || tracker.pending(Date.now()) || now - lastInvertAt >= 200;
+  if (inv) lastInvertAt = now;
+  decodeAll(img, inv, false, (++frameNo % 2) === 1).then(function(rs){
     decoding = false;
     if (id !== loopId) return;
     if (rs.length) lastFoundAt = Date.now();

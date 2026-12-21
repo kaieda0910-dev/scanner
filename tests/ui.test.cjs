@@ -101,7 +101,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(A.pairA && A.pairA.value === 'QR-AAA', '2点: 枠に2コード→中央に近い方を1つ目に');
   await frame([['QR-AAA', 'QRCode'], ['4901234567894', 'EAN13']], 12); ok(A.pairA && /^2をスキャン/.test($('resHead').textContent), '2点: 写り続けた1つ目のラベルは2つ目にしない');
   await empty();
-  await frame([['4901234567894', 'EAN13'], ['QR-AAA', 'QRCode']], 6); ok(cls().startsWith('ok'), '2点: 同じ値の2つ目（別のコードと一緒）→一致の方でOK');
+  await frame([['4901234567894', 'EAN13'], ['QR-AAA', 'QRCode']], 6); ok(A.history[0].result === 'OK' && A.history[0].value === 'QR-AAA', '2点: 同じ値の2つ目（別のコードと一緒）→一致の方でOK'); // OKの表示は0.35秒で次の案内に戻るので記録で確かめる
   await sleep(1100); await empty();
   // 2点: 1枚のラベルを写して外しただけでは、自分自身とNGにしない（JANが先に読めた場合）
   n0 = A.history.length;

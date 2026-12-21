@@ -222,6 +222,10 @@
   // カメラの読み取りを安定させる仕組み
   // ・続けて（confirmMs 以内に）2回見えたコードだけを「映っている」とみなす（誤読を減らす）
   // ・一度受け付けた値は、いったん画面から gapMs 消えるまで受け付けない
+  // ・誤り検出が強いコード（QR・データマトリックス・JAN・Code128 など）は1回読めたら確定する（速く読むため）。
+  //   Code39・NW-7・ITF など誤読しやすいものは、今までどおり続けて2回
+  var ONE_HIT = { QRCode: 1, MicroQRCode: 1, RMQRCode: 1, DataMatrix: 1, Aztec: 1, PDF417: 1, EAN13: 1, EAN8: 1, UPCA: 1, UPCE: 1, Code128: 1, DataBar: 1, DataBarExp: 1 };
+  function hitsNeeded(format) { return ONE_HIT[String(format || '').replace(/[^A-Za-z0-9]/g, '')] ? 1 : 2; }
   function Tracker(gapMs, confirmMs) {
     this.gapMs = gapMs; this.confirmMs = confirmMs || 300; this.seen = Object.create(null); this.lastAny = 0;
   }
@@ -235,7 +239,7 @@
       if (!e || now - e.last > self.gapMs) e = self.seen[r.text] = { hits: 0, last: 0, accepted: false, confirmedAt: 0 };
       if (!e.confirmedAt && e.hits && now - e.last > self.confirmMs) e.hits = 0; // 間が空いた2回は数えない
       e.hits++; e.last = now; e.format = r.format; e.position = r.position;
-      if (e.hits >= 2 && !e.confirmedAt) e.confirmedAt = now;
+      if (e.hits >= hitsNeeded(r.format) && !e.confirmedAt) e.confirmedAt = now;
     });
     for (var k in this.seen) {
       var e2 = this.seen[k];
@@ -323,7 +327,7 @@
     DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
     normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
     toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
-    gs1Valid: gs1Valid, acceptResult: acceptResult, refForm: refForm, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
+    gs1Valid: gs1Valid, acceptResult: acceptResult, hitsNeeded: hitsNeeded, refForm: refForm, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
     FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART, LIST_MAX: LIST_MAX,
     RESULT_LABEL: RESULT_LABEL, MODE_LABEL: MODE_LABEL
   };
