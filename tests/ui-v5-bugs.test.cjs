@@ -56,14 +56,14 @@ function boot() {
     ok($('camMsg').classList.contains('hidden') && t.gum.length > 1, 'B: エラー表示のあと戻ったら開き直す（表示だけ残して裏で動かさない）: before="' + msg1 + '" after="' + $('camMsgText').textContent + '" gUM calls=' + t.gum.length);
     t.w.close();
   }
-  // C) 記録のみ＋外付けリーダー（手入力欄）でURLを読んでも、シートで入力欄のフォーカスを奪わない
+  // C) 外付けリーダー（手入力欄）でURLを読んでも、シートを出さず入力を続けられる（記録のみのリンク確認は 2026-12-25 に外した）
   {
     const t = boot(), $ = (id) => t.d.getElementById(id); await sleep(300);
-    t.w.__app.setMode('read'); t.d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+    t.w.__app.setMode('pair'); t.d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
     $('btnMenu').click(); $('btnManual').click();
     $('manualInput').value = 'https://example.com/a'; $('manual').dispatchEvent(new t.w.Event('submit', { cancelable: true }));
-    ok(!$('sheetLink').classList.contains('open') && t.d.activeElement === $('manualInput') && !$('btnResLink').classList.contains('hidden'),
-      'C: 手入力のURLはシートを出さず入力を続けられる（「リンクを開く」ボタンは出す）: sheet=' + $('sheetLink').classList.contains('open'));
+    ok(!t.d.querySelector('.sheet.open') && t.d.activeElement === $('manualInput') && t.w.__app.pairA && t.w.__app.pairA.value === 'https://example.com/a',
+      'C: 手入力のURLは「1」として受け付け、入力を続けられる');
     t.w.close();
   }
   console.log(fails ? `\n${fails} failed` : '\nall passed'); process.exit(fails ? 1 : 0);

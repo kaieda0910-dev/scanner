@@ -107,13 +107,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   n0 = A.history.length;
   await frame([['4901234567894', 'EAN13']], 2); await frame([['4901234567894', 'EAN13'], ['P123,LOT-A', 'QRCode']], 6); await empty(); await empty();
   ok(newHist(n0).length === 0 && A.pairA, '2点: 1枚のラベルだけでは判定しない ' + JSON.stringify(newHist(n0)));
-  d.querySelector('[data-mode=read]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500);
+  d.querySelector('[data-mode=master]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500);
   // 2点: QRを1つ目にしたあと、同じラベルのJANだけが写り続けても2つ目にしない
   await framePos([['P9,LOT', 'QRCode', pos(200, 100)], ['4901234567894', 'EAN13', pos(260, 100)]], 7);
   ok(A.pairA && A.pairA.value === 'P9,LOT', '2点: QRが1つ目');
   n0 = A.history.length; await frame([['4901234567894', 'EAN13']], 25);
   ok(newHist(n0).length === 0, '2点: 1つ目のラベルのJANだけ残っても判定しない ' + JSON.stringify(newHist(n0)));
-  d.querySelector('[data-mode=read]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500); await empty();
+  d.querySelector('[data-mode=master]').click(); d.querySelector('[data-mode=pair]').click(); await sleep(500); await empty();
   // 2点: 読み取りが一瞬途切れても、同じラベルを2つ目にしない
   await frame([['LBL-1', 'QRCode']], 6); ok(A.pairA && A.pairA.value === 'LBL-1', '2点: 1つ目');
   await frame([], 4, 80); await frame([['LBL-1', 'QRCode']], 6);
@@ -140,33 +140,19 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   $('btnMasterType') && $('btnMasterType').click(); ok(A.state.master === 'ABCD', 'NG停止中はマスターを変えない');
   $('result').click();
   $('btnSettings').click(); $('sExtract').value = 'none'; $('sheetSettings').dispatchEvent(new w.Event('change')); d.querySelector('#sheetSettings [data-close]').click();
-  // リスト照合
-  $('btnList').click(); $('listText').value = '品番,名前\nP-1,"クリップ,黒"\nP-2\tクリップ白\nP-3\n\nP-1\nP-10';
-  $('lSkipHeader').checked = true; $('lSkipHeader').dispatchEvent(new w.Event('change'));
-  $('btnListSave').click(); ok(A.state.list.length === 4 && A.state.mode === 'list', 'リスト4件（見出し・重複除く）');
-  manual('p1'); ok(cls().startsWith('ok') && /クリップ,黒/.test($('resSub').textContent), 'リストOK+名前表示');
-  manual('P-1'); ok(cls().startsWith('warn'), 'チェック済み警告');
-  manual('P-9'); ok(cls().includes('ng'), 'リスト外NG'); $('result').click();
-  manual('P-10'); ok(A.state.checked['P-10'] && !A.state.checked['P-1-'], 'P-10 は P-1 と混同しない');
-  manual('P-2'); manual('P-3'); ok(/全部そろいました/.test($('resSub').textContent), '全件そろった表示');
-  ok(/済,P-1,/.test(w.ScanCore.listToCSV(A.state.list, A.state.checked)), 'リスト状況CSV');
-  // リストの貼り付けは閉じても失われない
-  $('btnList').click(); $('listText').value = 'Q-1\nQ-2'; d.querySelector('#sheetList [data-close]').click();
-  confirmAns = false; $('btnList').click(); $('listText').value = ''; d.querySelector('#sheetList [data-close]').click();
-  ok(A.state.list.length === 2, '閉じるだけでリストが空になるときは確かめる（いいえ→そのまま）'); confirmAns = true;
-  ok(A.state.list.length === 2 && A.state.list[0].code === 'Q-1', '閉じるでもリストを保存');
-  // 読取のみ
-  d.querySelector('[data-mode=read]').click(); manual('R1'); manual('R2'); manual('R1');
-  ok(A.history[0].result === 'DUP', '重複検出');
+  // リスト照合・記録のみは外した（2026-12-25）
+  ok(d.querySelectorAll('#modes [data-mode]').length === 2 && !d.querySelector('[data-mode=list]') && !d.querySelector('[data-mode=read]'), 'モードは1:1照合と1:n照合の2つだけ');
+  ok(!$('btnList') && !$('sheetList') && !$('sheetLink') && !$('listPhoto') && !$('btnResLink'), 'リストの編集・リンクを開く画面はない');
+  manual('ABCD'); ok(cls().startsWith('ok'), '1:n照合はそのまま使える');
   // CSV
   const csv = w.ScanCore.toCSV(A.history);
-  ok(csv.startsWith('﻿日時,モード,結果') && csv.includes('リスト照合'), 'CSV作成');
+  ok(csv.startsWith('﻿日時,モード,結果') && csv.includes('1:1照合') && csv.includes('1:n照合'), 'CSV作成');
   ok(w.ScanCore.toCSV([{ t: 0, mode: 'read', result: 'READ', value: '=CMD()' }]).includes("'=CMD()"), 'CSVの式対策');
   // 保存と、壊れたデータからの起動
   const st = JSON.parse(w.localStorage.getItem('cs_state_v2'));
-  ok(st.list.length === 2 && st.mode === 'read', '状態がブラウザに保存');
+  ok(st.mode === 'master' && st.master === 'ABCD' && !('list' in st), '状態がブラウザに保存（リストはない）');
   await sleep(500); ok(JSON.parse(w.localStorage.getItem('cs_history_v2')).length === A.history.length, '履歴は少し後にまとめて保存');
-  manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない');
+  manual('<img src=x onerror=alert(1)>'); ok(!$('hist').querySelector('img'), '読み取り値はHTMLとして扱わない'); $('result').click();
   ok($('verTag').textContent === 'v6', '版の番号を表示: ' + $('verTag').textContent);
   ok(!$('btnSettings').closest('header') && $('btnMenu').closest('header'), '上は三本線メニューだけ');
   $('btnMenu').click(); ok($('sheetMenu').classList.contains('open'), 'メニューが開く');
@@ -175,8 +161,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(!$('hist').closest('main'), '履歴は通常の画面に出さない');
   ok($('toolMenu').classList.contains('hidden') && $('btnPause').closest('#toolMenu'), '一時停止などは「…」の中');
   $('btnTools').click(); ok(!$('toolMenu').classList.contains('hidden'), '「…」で開く'); $('btnTools').click(); ok($('toolMenu').classList.contains('hidden'), 'もう一度で閉じる');
-  ok($('appTitle').textContent === '記録のみ' && $('btnList').classList.contains('hidden'), '上の名前は今のモード・リスト編集はリスト照合のときだけ');
-  d.querySelector('[data-mode=list]').click(); ok($('appTitle').textContent === 'リスト照合' && !$('btnList').classList.contains('hidden'), 'リスト照合ではリスト編集を出す');
+  ok($('appTitle').textContent === '1:n照合', '上の名前は今のモード');
+  d.querySelector('[data-mode=pair]').click(); ok($('appTitle').textContent === '1:1照合', '1:1照合に切り替えると名前も変わる');
   // 壊れた保存データで起動しても動く
   const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'https://kaieda0910-dev.github.io/scanner/', pretendToBeVisual: true,
     virtualConsole: new jsdom.VirtualConsole(),

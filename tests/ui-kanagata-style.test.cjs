@@ -68,14 +68,16 @@ function swipe(w, d, target, x0, x1) {
     ok(app.state.mode === 'pair', 'カメラの上ではスワイプしない（読み取り中に指が当たっても切り替わらない）');
     swipe(w, d, res, 10, 250); await sleep(400);
     ok(app.state.mode === 'pair', '画面の左はしから始めたときはしない');
-    swipe(w, d, d.querySelector('[data-mode=list]'), 300, 100); await sleep(400);
+    swipe(w, d, d.querySelector('[data-mode=master]'), 300, 100); await sleep(400);
     ok(app.state.mode === 'pair', '下のモードのボタンの上から始めたときはしない');
     // 縦に動かしたときは切り替えない
     touch(w, d, res, 'touchstart', 200, 500); touch(w, d, res, 'touchmove', 205, 400); touch(w, d, res, 'touchmove', 190, 300); touch(w, d, res, 'touchend', 190, 300); await sleep(300);
     ok(app.state.mode === 'pair', '縦に動かしたときはしない');
     // 下のモードを押しても切り替わる（すべり）
-    d.querySelector('[data-mode=read]').click(); await sleep(10);
-    ok(app.state.mode === 'read' && $('appTitle').textContent === '記録のみ', '下のモードを押すと切り替わる（1つとばしても）');
+    d.querySelector('[data-mode=master]').click(); await sleep(10);
+    ok(app.state.mode === 'master' && $('appTitle').textContent === '1:n照合', '下のモードを押すと切り替わる');
+    await sleep(400); swipe(w, d, res, 300, 100); await sleep(400);
+    ok(app.state.mode === 'master', 'いちばん右（1:n照合）より先へは行かない（リスト照合・記録のみはない）');
     await sleep(400);
     // NGで止まっている間は切り替えない
     app.setMode('master', true); app.state.master = 'ABC123'; app.onCode('ZZZ999', 'QRCode'); await sleep(20);
@@ -96,8 +98,8 @@ function swipe(w, d, target, x0, x1) {
   {
     // 動きを減らす設定では、すべらずにすぐ切り替える
     const { w, d } = boot({ lessMotion: true }); await sleep(300);
-    d.querySelector('[data-mode=list]').click();
-    ok(w.__app.state.mode === 'list' && $mg(d) === '', '動きを減らす設定ではすぐ切り替わる');
+    d.querySelector('[data-mode=master]').click();
+    ok(w.__app.state.mode === 'master' && $mg(d) === '', '動きを減らす設定ではすぐ切り替わる');
     w.close();
   }
   console.log(fails ? fails + ' failed' : 'all passed');

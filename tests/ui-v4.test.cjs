@@ -47,25 +47,21 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
   // 2b) 使い方: 初めて開いたモードで1回だけ出る・メニューからいつでも見られる
   d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
-  d.querySelector('[data-mode=read]').click();
-  ok($('sheetHelp').classList.contains('open') && /記録のみ/.test($('helpBody').textContent), '初めてのモードで使い方を出す');
+  d.querySelector('[data-mode=master]').click();
+  ok($('sheetHelp').classList.contains('open') && /1:n照合/.test($('helpBody').textContent), '初めてのモードで使い方を出す');
   d.querySelector('#helpOkRow [data-close]').click();
-  d.querySelector('[data-mode=pair]').click(); d.querySelector('[data-mode=read]').click();
+  d.querySelector('[data-mode=pair]').click(); d.querySelector('[data-mode=master]').click();
   ok(!$('sheetHelp').classList.contains('open'), '2回目は出さない');
   $('btnMenu').click(); $('btnHelp').click();
-  ok($('sheetHelp').classList.contains('open') && $('helpBody').querySelectorAll('.help').length === 4, 'メニューの使い方は4つのモードを全部');
+  ok($('sheetHelp').classList.contains('open') && $('helpBody').querySelectorAll('.help').length === 2 && !/リスト照合|記録のみ/.test($('helpBody').textContent), 'メニューの使い方は2つのモード（1:1照合・1:n照合）');
   d.querySelector('#sheetHelp [data-close]').click(); d.querySelector('[data-mode=pair]').click();
   d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
 
-  // 2c) 記録のみでURLを読んだら、記録してから行き先を見せて聞く（勝手に開かない）
-  d.querySelector('[data-mode=read]').click(); d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
-  const nh = w.__app.history.length;
+  // 2c) 記録のみ（URLを開く確認）は外した（2026-12-25）。照合のモードでURLのQRを読んでも、ふつうのコードとして比べるだけ
+  d.querySelector('[data-mode=master]').click(); d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+  w.__app.state.master = 'https://example.com/x?id=1';
   w.__app.onCode('https://example.com/x?id=1', 'QRCode');
-  ok(w.__app.history.length === nh + 1 && $('sheetLink').classList.contains('open') && $('linkHost').textContent === 'example.com', 'URLは記録してから「開きますか？」と行き先を見せる');
-  d.querySelector('#sheetLink [data-close]').click();
-  ok(!$('btnResLink').classList.contains('hidden'), '閉じても「リンクを開く」で後から開ける');
-  w.__app.onCode('javascript:alert(1)', 'QRCode');
-  ok(!$('sheetLink').classList.contains('open') && $('btnResLink').classList.contains('hidden'), 'http/https以外は開くボタンを出さない');
+  ok($('result').className.startsWith('ok') && !d.querySelector('.sheet.open'), 'URLのQRもマスターと比べてOK（開くか聞かない）');
   d.querySelector('[data-mode=pair]').click(); d.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
 
   // 3) NGで止まっている間にカメラが起動し直しても、NGの表示と「確認して次へ」を消さない
@@ -88,10 +84,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   $('btnHist').click();
   ok(d.querySelectorAll('.sheet.open').length === 1 && $('sheetHist').classList.contains('open'), '履歴を開くとメニューは閉じる（1枚だけ）');
   d.querySelector('#sheetHist [data-close]').click();
-  // リストのシートから別のシートに移っても、貼り付けたリストは保存される
-  A().setMode('list'); $('btnMenu').click(); $('btnList').click(); $('listText').value = 'L-1\nL-2\nL-3';
-  $('btnMenu').click();
-  ok(A().state.list.length === 3 && d.querySelectorAll('.sheet.open').length === 1, '別のシートに移るときもリストを保存: ' + A().state.list.length);
+  // 別のシートに移るときも1枚だけ
+  $('btnMenu').click(); $('btnSettings').click(); $('btnMenu').click();
+  ok(d.querySelectorAll('.sheet.open').length === 1 && $('sheetMenu').classList.contains('open'), '設定からメニューに移っても1枚だけ');
   $('sheetMenu').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); // 背景タップ
   ok(!d.querySelector('.sheet.open'), '背景タップで閉じる');
 

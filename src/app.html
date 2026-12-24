@@ -61,7 +61,7 @@ header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
   -webkit-mask:conic-gradient(at var(--s2) var(--s2),#0000 75%,#000 0) 0 0/calc(100% - var(--s2)) calc(100% - var(--s2));mask:conic-gradient(at var(--s2) var(--s2),#0000 75%,#000 0) 0 0/calc(100% - var(--s2)) calc(100% - var(--s2))}
 #guide.a1d .aimLine,#guide.a2d .aimSq{display:block}
 #cam.seeing #guide .aimLine,#cam.seeing #guide .aimSq,#cam.paused #guide .aimLine,#cam.paused #guide .aimSq{opacity:.25}
-/* 読めたコードを囲む枠（2026-12-24）: 白=読めた（判定中）、点線=読み済み（枠から外すまで読まない）、緑=OK、赤=NG、黄=重複・登録済など */
+/* 読めたコードを囲む枠（2026-12-24）: 白=読めた（判定中）、点線=読み済み（枠から外すまで読まない）、緑=OK、赤=NG、黄=やり直しなど */
 #boxes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
 #boxes polygon{fill:none;stroke-linejoin:round;transition:stroke .12s,fill .12s}
 #boxes .bg{stroke:rgba(0,0,0,.5);stroke-width:7}
@@ -130,11 +130,10 @@ main{display:flex;flex-direction:column;gap:8px;position:relative}
 :is(#ruleBadge,.gruleBadge):empty,:is(#result,.gres).ok :is(#ruleBadge,.gruleBadge){display:none}
 :is(#result,.gres).ng :is(#ruleBadge,.gruleBadge){color:rgba(255,255,255,.85)} :is(#result,.gres).warn :is(#ruleBadge,.gruleBadge){color:rgba(0,0,0,.6)}
 :is(#result,.gres).hold{column-gap:0}
-:is(#result,.gres) .tapnote,:is(#result,.gres) .reslink{grid-column:3;grid-row:1/span 3;border:0;margin-left:10px;font-size:15px;font-weight:600;border-radius:999px;padding:0 18px;height:50px;white-space:nowrap}
+:is(#result,.gres) .tapnote{grid-column:3;grid-row:1/span 3;border:0;margin-left:10px;font-size:15px;font-weight:600;border-radius:999px;padding:0 18px;height:50px;white-space:nowrap}
 :is(#result,.gres) .tapnote{display:none;background:#fff;color:var(--ngbg)}
 :is(#result,.gres).hold .tapnote{grid-column:1/-1;grid-row:4;width:100%;margin:10px 0 0}
 :is(#result,.gres).hold .tapnote{display:block}
-:is(#result,.gres) .reslink{display:block;background:rgba(255,255,255,.16);color:#fff}
 /* モード別の表示 */
 .slots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .slot{position:relative;background:var(--panel);border-radius:24px;padding:10px 14px;min-width:0;transition:background-color .25s}
@@ -160,7 +159,7 @@ main{display:flex;flex-direction:column;gap:8px;position:relative}
 #manual input::placeholder{color:rgba(235,235,245,.42)}
 #manual button{background:#fff;color:#000;border:0;border-radius:999px;padding:0 20px;font-weight:600;height:48px}
 /* モード（下のカプセル） */
-.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
+.modes{display:grid;grid-template-columns:repeat(2,1fr);gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
 .modes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:none;border:0;border-radius:999px;height:56px;padding:2px;font-size:13px;font-weight:600;color:rgba(235,235,245,.55);white-space:nowrap}
 .modes button .ic{width:24px;height:24px}
 .modes button{position:relative}
@@ -231,21 +230,6 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 .btns .pri{background:var(--accent);color:#fff}
 .btns .wide{flex-basis:100%}
 .btns .danger{color:var(--ng)}
-.listitems{display:flex;flex-direction:column;margin-top:8px;max-height:40dvh;overflow-y:auto;background:var(--panel);border-radius:26px}
-.li{display:flex;gap:10px;align-items:center;padding:11px 18px;font-size:15px;border-bottom:.5px solid var(--line)}
-.li .v{flex:1;font-family:var(--mono);word-break:break-all;font-size:13px}
-.li.done{opacity:.5}
-.li .st{font-size:11px;font-weight:700}
-#sheetList .menu .row:not(.danger){color:var(--accent)}
-/* リンクを開く前の確認 */
-.linkcard{background:var(--panel);border-radius:26px;padding:18px}
-.linkcard .lk{font-size:13px;color:var(--dim);font-weight:500}
-.linkcard .host{font-size:34px;font-weight:700;word-break:break-all;margin-top:2px;line-height:1.2}
-.linkcard .hostsub{font-size:15px;color:var(--dim);word-break:break-all;margin-top:4px}
-.linkcard .hostsub:empty{display:none}
-.linkcard .href{font-family:var(--mono);font-size:13px;color:var(--dim);word-break:break-all;margin-top:10px;max-height:4.8em;overflow:hidden}
-.link-btns{flex-direction:column}.link-btns button{flex:none;width:100%}
-.linkwarn{margin:10px 0 0;padding:14px 18px 14px 34px;border-radius:26px;background:rgba(244,172,0,.16);color:var(--warnText);font-size:15px;line-height:1.55;font-weight:600}
 /* 知らせ: 上から */
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translate(-50%,-8px);background:rgba(8,20,46,.86);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid rgba(255,255,255,.16);color:#fff;border-radius:22px;padding:10px 18px;font-size:15px;font-weight:600;opacity:0;transition:opacity .2s,transform .3s var(--ease);pointer-events:none;z-index:30;max-width:calc(100% - 32px);line-height:1.45;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -298,7 +282,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <div id="deck">
 <main>
-  <div id="result" class="info" aria-live="polite"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><button type="button" class="tapnote" id="tapNote">確認して次へ</button><button type="button" class="reslink hidden" id="btnResLink">リンクを開く</button></div>
+  <div id="result" class="info" aria-live="polite"><div id="resIcon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/></svg><svg class="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><svg class="i-ng" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><svg class="i-warn" viewBox="0 0 24 24"><path d="M12 5v9M12 18.5v.5"/></svg></div><div class="head" id="resHead">準備中</div><div class="sub" id="resSub"></div><div id="ruleBadge"></div><button type="button" class="tapnote" id="tapNote">確認して次へ</button></div>
   <div id="panel"></div>
   <form id="manual" autocomplete="off" class="hidden">
     <input id="manualInput" type="text" inputmode="text" enterkeyhint="done" placeholder="コードを入力（外付けリーダーも可）" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -309,8 +293,6 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 <nav class="modes" id="modes" aria-label="モード">
   <button data-mode="pair"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="7" height="14" rx="1.5"/><rect x="14.5" y="5" width="7" height="14" rx="1.5"/><path d="M11 10.5h2M11 13.5h2"/></svg><span>1:1照合</span></button>
   <button data-mode="master"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>1:n照合</span></button>
-  <button data-mode="list"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M4 18.5l1.5 1.5L8 17.5M11 7h9M11 13h9M11 19h9"/></svg><span>リスト照合</span></button>
-  <button data-mode="read"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg><span>記録のみ</span></button>
 </nav>
 </div>
 
@@ -321,7 +303,6 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <button class="row" id="btnHist"><span>履歴</span><span class="rv"><span id="histCount"></span><span class="chev">›</span></span></button>
     <label class="row" for="photo" id="rowPhoto"><span>写真・スクショから読む</span><span class="chev">›</span></label>
     <button class="row" id="btnManual"><span class="lbl">手入力</span><span class="chev">›</span></button>
-    <button class="row" id="btnList"><span>照合リストを編集</span><span class="chev">›</span></button>
   </div>
   <div class="group menu" style="margin-top:20px">
     <button class="row" id="btnHelp"><span>使い方</span><span class="chev">›</span></button>
@@ -374,7 +355,7 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
     <div class="row hidden" id="rowSplit">区切り文字 <input type="text" id="sSplitChar" style="width:60px"> の <input type="number" id="sSplitIndex" min="1"> 番目</div>
     <div class="row hidden" id="rowRange"><span><input type="number" id="sRangeStart" min="1"> 文字目から</span><span><input type="number" id="sRangeLength" min="0"> 文字（0=最後まで）</span></div>
   </div>
-  <details class="more"><summary>くわしい説明</summary>「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。1:n照合とリスト照合では「読み取った値がマスター（リストのコード）を含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターやリストに読み取りで登録したときは、取り出した部分を登録します（手で入れた値やリストの文字はそのまま使います）。1:1照合では両方から取り出します。取り出せないときは全体で比べます。業界ラベルなどの区切り記号（GS/RS）は「|」として扱うので、区切り文字に「|」を指定すると分けられます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</details>
+  <details class="more"><summary>くわしい説明</summary>「どちらかに含まれる」「先頭が一致」は、短い方が4文字以上のときだけ一致にします。1:n照合では「読み取った値がマスターを含む」向きだけを見ます。<br>「比べる部分」は読み取った値から取り出します。マスターを読み取りで登録したときは、取り出した部分を登録します（手で入れた値はそのまま使います）。1:1照合では両方から取り出します。取り出せないときは全体で比べます。業界ラベルなどの区切り記号（GS/RS）は「|」として扱うので、区切り文字に「|」を指定すると分けられます。例: QRの中身が「A123,10,LOT5」で品番だけ比べたいときは、区切り文字「,」の1番目。</details>
   <div class="group" style="margin-top:10px"><div class="row">試す<input type="text" id="sTest" placeholder="値を入れると比べる部分を表示" style="max-width:70%"></div></div>
   <div class="note" id="sTestOut"></div>
 
@@ -395,50 +376,11 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
   <p class="note">読まないコードを外すと、速く・誤読が少なくなります。</p>
 
   <h3>その他</h3>
-  <div class="group menu"><button class="row" id="btnExport"><span>設定とリストを書き出す</span><span class="chev">›</span></button><button type="button" class="row" id="btnImportLabel"><span>設定とリストを読み込む</span><span class="chev">›</span></button></div><input type="file" id="importFile" accept=".json,application/json" class="hidden">
+  <div class="group menu"><button class="row" id="btnExport"><span>設定を書き出す</span><span class="chev">›</span></button><button type="button" class="row" id="btnImportLabel"><span>設定を読み込む</span><span class="chev">›</span></button></div><input type="file" id="importFile" accept=".json,application/json" class="hidden">
   <p class="note" id="aboutText"></p>
 </div></div>
 
-<!-- リスト -->
-<div class="sheet" id="sheetList"><div class="box">
-  <h2>照合リスト <button class="xbtn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2>
-  <p class="note">1行に1件。Excelの表をコピーしてそのまま貼り付けできます。紙の一覧は、iPhoneで撮った写真の文字を長押ししてコピーし、ここに貼り付けます。カンマかタブで分かれた列のうち、コードの列を指定し、残りは名前として表示します。</p>
-  <textarea id="listText" placeholder="例:&#10;A12345,クリップ黒&#10;A12346,クリップ白"></textarea>
-  <div class="group" style="margin-top:8px">
-    <div class="row">コードは何列目<input type="number" id="lCodeCol" min="1" value="1"></div>
-    <div class="row">1行目は見出し（読み込まない）<input type="checkbox" id="lSkipHeader" switch></div>
-  </div>
-  <div class="btns"><button class="pri wide" id="btnListSave">保存してリスト照合へ</button></div>
-  <div class="group menu" style="margin-top:10px">
-    <button class="row" id="btnListScanAdd">スキャンで追加</button>
-    <label class="row" for="listPhoto" id="btnListPhoto"><span>写真のバーコードを全部追加</span></label>
-    <button class="row" id="btnListShare"><span>済/未をCSVで共有</span></button>
-    <button class="row" id="btnListResetChecks"><span>チェックを全部外す</span></button>
-    <button class="row danger" id="btnListClear"><span>リストを空にする</span></button>
-  </div>
-  <h3 id="listSummary"></h3>
-  <div class="listitems" id="listItems"></div>
-</div></div>
-
-<div class="sheet" id="sheetLink"><div class="box">
-  <h2>リンクを開きますか？ <button class="xbtn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></h2>
-  <div class="linkcard">
-    <div class="lk">行き先</div>
-    <div class="host" id="linkHost"></div>
-    <div class="hostsub" id="linkSub"></div>
-    <div class="href" id="linkHref"></div>
-    <button class="sbtn" id="btnLinkCopy" style="margin-top:10px">コピー</button>
-  </div>
-  <ul class="linkwarn hidden" id="linkWarn"></ul>
-  <p class="note">記録はもう済んでいます。心当たりのないリンクは開かないでください。</p>
-  <div class="btns link-btns">
-    <button class="pri" id="btnLinkOpen">開く</button>
-    <button data-close id="btnLinkNo">開かない</button>
-  </div>
-</div></div>
-
 <div id="edge"></div>
-<input type="file" id="listPhoto" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
 <input type="file" id="photo" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" aria-hidden="true">
 <div id="toast"></div>
 <label id="haptic"><input type="checkbox" switch id="hapticBox"></label>

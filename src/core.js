@@ -105,56 +105,6 @@
     return false;
   }
 
-  // リスト貼り付けの解析: 1行1件。カンマかタブで区切ると列に分ける。
-  // opts.codeCol: コードの列（1始まり、既定1）。opts.skipHeader: 1行目を見出しとして飛ばす。
-  // コード以外の列は「名前」としてまとめて表示する。
-  function splitRow(line) {
-    var sep = line.indexOf('\t') >= 0 ? '\t' : ',';
-    var out = [], cur = '', q = false;
-    for (var i = 0; i < line.length; i++) {
-      var ch = line[i];
-      if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
-      else if (ch === '"' && cur === '') q = true;
-      else if (ch === sep) { out.push(cur); cur = ''; }
-      else cur += ch;
-    }
-    out.push(cur);
-    return out.map(function (c) { return c.trim(); });
-  }
-  var LIST_MAX = 5000;
-  function parseList(text, opts) {
-    opts = opts || {};
-    var col = Math.max(1, parseInt(opts.codeCol, 10) || 1) - 1;
-    var out = [], seen = Object.create(null);
-    var lines = String(text || '').split(/\r?\n/);
-    if (opts.skipHeader) lines = lines.slice(1);
-    lines.forEach(function (line) {
-      if (out.length >= LIST_MAX) return; // 多すぎると保存できないので上限
-      var t = String(line).replace(/[\u0000-\u0008\u000a-\u001f\u007f]/g, '').trim();
-      if (!t) return;
-      var cells = splitRow(t);
-      var code = clean(cells[col] || '');
-      var label = cells.filter(function (c, i) { return i !== col && c; }).join(' / ');
-      if (!code || seen[code]) return;
-      seen[code] = true;
-      out.push({ code: code.slice(0, 512), label: clean(label).slice(0, 200) });
-    });
-    return out;
-  }
-
-  // リストから一致する項目を探す。完全一致を優先し、なければ一番長いコードの項目。
-  // isDone(i) を渡すと、同じように一致する項目が複数あるときはチェックしていない方を選ぶ
-  function findInList(list, value, rules, isDone) {
-    var r = withDefaults(rules), y = normalize(value, r), exact = -1, best = -1, bestLen = -1;
-    var done = function (i) { return isDone ? !!isDone(i) : false; };
-    for (var i = 0; i < list.length; i++) {
-      var x = normalize(list[i].code, r, true);
-      if (x && x === y) { if (!done(i)) return i; if (exact < 0) exact = i; continue; }
-      if (matches(list[i].code, value, r, false) && (x.length > bestLen || (x.length === bestLen && done(best) && !done(i)))) { best = i; bestLen = x.length; }
-    }
-    return exact >= 0 ? exact : best;
-  }
-
   // GS1 のチェックデジット（JAN・ITF-14 など）
   function gs1Valid(digits) {
     if (!/^\d{8,18}$/.test(digits)) return false;
@@ -192,6 +142,7 @@
   }
 
   var RESULT_LABEL = { OK: 'OK', NG: 'NG', READ: '読取', DUP: '重複', DONE: '済', INFO: '登録' };
+  // list・read は 2026-12-25 に外したモード。前の版で残った履歴をCSVに出すときのために名前だけ残す
   var MODE_LABEL = { pair: '1:1照合', master: '1:n照合', list: 'リスト照合', read: '記録のみ' };
 
   function toCSV(history) {
@@ -282,53 +233,13 @@
     ['splitIndex', 'rangeStart', 'rangeLength'].forEach(function (k) { var n = parseInt(r[k], 10); if (isFinite(n) && n >= 0 && n < 10000) out.rules[k] = n; });
     return out;
   }
-  function sanitizeList(list) {
-    if (!Array.isArray(list)) return [];
-    var seen = Object.create(null);
-    return list.filter(function (x) { return x && (typeof x.code === 'string' || typeof x.code === 'number'); })
-      .map(function (x) { return { code: clean(x.code).slice(0, 512), label: clean(x.label || '').slice(0, 200) }; })
-      .filter(function (x) { if (!x.code || seen[x.code]) return false; seen[x.code] = true; return true; })
-      .slice(0, LIST_MAX);
-  }
-
-  // リストの状況（済/未）を CSV に
-  function listToCSV(list, checked) {
-    var rows = [['状態', 'コード', '名前', '確認日時']];
-    list.forEach(function (x) { var t = checked[x.code]; rows.push([t ? '済' : '未', x.code, x.label || '', t ? fmtTime(t) : '']); });
-    return '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
-  }
-
-  // 読んだ文字が http/https のリンクなら、開く前に見せる情報を作る（それ以外は null）
-  function linkInfo(text) {
-    var t = String(text == null ? '' : text).trim();
-    if (!/^https?:\/\/[^\s]+$/i.test(t) || t.length > 2048) return null;
-    var u; try { u = new URL(t); } catch (e) { return null; }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    var host = u.hostname.toLowerCase().replace(/\.$/, ''); // 末尾の「.」で本当の行き先を隠す手口を防ぐ
-    if (!host) return null;
-    var warn = [];
-    if (u.username || u.password) warn.push('URLに「@」が入っています。見た目と違う行き先へ誘う手口のことがあります');
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[') warn.push('名前ではなく番号（IPアドレス）の行き先です');
-    if (/(^|\.)xn--/.test(host)) warn.push('英字以外の文字を使った行き先です。よく似た見た目の偽物に気をつけてください');
-    if (u.protocol === 'http:') warn.push('暗号化されていない接続です');
-    if (u.port) warn.push('通常と違う番号（ポート' + u.port + '）を使います');
-    if (/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host === 'localhost' || /\.(local|lan|internal|home\.arpa)$/.test(host) || (host.indexOf('.') < 0 && host.charAt(0) !== '[')) warn.push('社内や機器のアドレスです。心当たりがなければ開かないでください');
-    // 本当の行き先（登録されたドメイン）。「nifco.co.jp.example.ru」は example.ru
-    var L = host.split('.'), ip = /^[\d.]+$/.test(host) || host.charAt(0) === '[';
-    var n = (L.length > 2 && L[L.length - 1].length === 2 && /^(co|or|ne|ac|go|ed|lg|gr|ad|com|net|org|gov|edu)$/.test(L[L.length - 2])) ? 3 : 2;
-    var site = ip ? host : L.slice(-n).join('.');
-    if (!ip && L.length - n >= 2) warn.push('本当の行き先は「' + site + '」です。前の部分は別の会社名に見せかけていることがあります');
-    // 通信の中身は送らない。開くのはこの href だけ（URL が組み立て直したもの）
-    return { href: u.href, host: host, site: site, secure: u.protocol === 'https:', warn: warn };
-  }
 
   var api = {
-    linkInfo: linkInfo,
     DEFAULT_RULES: DEFAULT_RULES, withDefaults: withDefaults, clean: clean, extract: extract,
-    normalize: normalize, matches: matches, parseList: parseList, findInList: findInList,
-    toCSV: toCSV, listToCSV: listToCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
-    gs1Valid: gs1Valid, acceptResult: acceptResult, hitsNeeded: hitsNeeded, refForm: refForm, sanitizeSettings: sanitizeSettings, sanitizeList: sanitizeList,
-    FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART, LIST_MAX: LIST_MAX,
+    normalize: normalize, matches: matches,
+    toCSV: toCSV, fmtTime: fmtTime, pickCenter: pickCenter, Tracker: Tracker,
+    gs1Valid: gs1Valid, acceptResult: acceptResult, hitsNeeded: hitsNeeded, refForm: refForm, sanitizeSettings: sanitizeSettings,
+    FORMAT_NAMES: FORMAT_NAMES, MIN_PART: MIN_PART,
     RESULT_LABEL: RESULT_LABEL, MODE_LABEL: MODE_LABEL
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
