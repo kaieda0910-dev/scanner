@@ -53,6 +53,26 @@ header h1 #appTitle{overflow:hidden;text-overflow:ellipsis}
 #guide::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--gc);transition:border-color .3s;
   -webkit-mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s));mask:conic-gradient(at var(--s) var(--s),#0000 75%,#000 0) 0 0/calc(100% - var(--s)) calc(100% - var(--s))}
 #cam.paused #guide{--gc:var(--warn)}
+/* ねらいの印（2026-12-24）: バーコードは横の線、QRなどは真ん中の四角。本物のレーザーは出せないので画面に描く。
+   読み取る範囲は今までどおり枠の中ぜんぶ。白い線に黒いふちを付けて、白いラベルの上でも見えるようにする */
+#guide .aimLine{position:absolute;left:7%;right:7%;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 0 10px 1px rgba(255,255,255,.55);display:none;transition:opacity .2s}
+#guide .aimSq{--s2:20px;position:absolute;left:50%;top:50%;width:min(44%,170px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:14px;display:none;transition:opacity .2s;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.75))}
+#guide .aimSq::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2.5px solid #fff;
+  -webkit-mask:conic-gradient(at var(--s2) var(--s2),#0000 75%,#000 0) 0 0/calc(100% - var(--s2)) calc(100% - var(--s2));mask:conic-gradient(at var(--s2) var(--s2),#0000 75%,#000 0) 0 0/calc(100% - var(--s2)) calc(100% - var(--s2))}
+#guide.a1d .aimLine,#guide.a2d .aimSq{display:block}
+#cam.seeing #guide .aimLine,#cam.seeing #guide .aimSq,#cam.paused #guide .aimLine,#cam.paused #guide .aimSq{opacity:.25}
+/* 読めたコードを囲む枠（2026-12-24）: 白=読めた（判定中）、点線=読み済み（枠から外すまで読まない）、緑=OK、赤=NG、黄=重複・登録済など */
+#boxes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+#boxes polygon{fill:none;stroke-linejoin:round;transition:stroke .12s,fill .12s}
+#boxes .bg{stroke:rgba(0,0,0,.5);stroke-width:7}
+#boxes .fg{stroke:#fff;stroke-width:3}
+#boxes g.done .fg{stroke:rgba(255,255,255,.7);stroke-width:2.5;stroke-dasharray:9 7}
+#boxes g.done .bg{stroke:rgba(0,0,0,.35);stroke-width:5;stroke-dasharray:9 7}
+#boxes g.info .fg{stroke-width:4;fill:rgba(255,255,255,.18)}
+#boxes g.ok .fg{stroke:var(--okbg);stroke-width:5;fill:rgba(43,178,76,.24)}
+#boxes g.ng .fg{stroke:var(--ngbg);stroke-width:5;fill:rgba(255,59,48,.24)}
+#boxes g.warn .fg{stroke:var(--warn);stroke-width:5;fill:rgba(244,172,0,.24)}
+#boxes g.ok .bg,#boxes g.ng .bg,#boxes g.warn .bg{stroke-width:9}
 #camMsg{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px 28px calc(var(--deckH,300px) + 20px);font-size:15px;line-height:1.6;color:rgba(235,235,245,.66);background:radial-gradient(110% 60% at 100% 0%,rgba(35,102,200,.42),rgba(35,102,200,0) 70%),radial-gradient(120% 70% at 50% 30%,#132a57 0,var(--night) 72%)}
 #camMsg .big{order:-1;font-size:17px;font-weight:600;color:#000;background:#fff;border:0;border-radius:999px;padding:14px 32px;min-width:160px}
 #camMsg .link{color:#7fb2ff}
@@ -254,7 +274,8 @@ textarea{width:100%;min-height:160px;background:var(--panel);border:0;border-rad
 
 <section id="cam">
   <video id="video" playsinline muted autoplay></video>
-  <div id="guide"></div>
+  <div id="guide"><div class="aimLine"></div><div class="aimSq"></div></div>
+  <svg id="boxes" aria-hidden="true"></svg>
   <button type="button" id="pauseTag">タップで再開</button>
   <div id="muteTag">音を出すにはタップ</div>
   <div id="flash"></div>

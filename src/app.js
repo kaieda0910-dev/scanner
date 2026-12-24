@@ -101,8 +101,9 @@ function flash(kind, text, ms){
   e.className = (kind==='ok'||kind==='ng'||kind==='warn') ? kind : '';
   clearTimeout(flashTimer);
   if (ms !== 0) flashTimer = setTimeout(function(){ f.className=''; e.className=''; }, ms || 700);
+  if (lastTake) boxMarks[lastTake] = { kind: kind, until: ms === 0 ? Infinity : Date.now() + (ms || 700) }; // カメラで読んだコードの枠も同じ色にする
 }
-function clearFlash(){ clearTimeout(flashTimer); $('flash').className=''; $('edge').className=''; }
+function clearFlash(){ clearTimeout(flashTimer); $('flash').className=''; $('edge').className=''; for (var t in boxMarks) boxMarks[t].until = 0; }
 var toastTimer=null;
 function toast(msg, ms){ var t=$('toast'); t.textContent=msg; t.className='show'; clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.className='';}, ms||2400); }
 var hintTimer=null, hintAt=0;
@@ -464,7 +465,7 @@ function onFrame(results, gen, w, h){
   var take = function(p){
     acceptAll(); label = { texts: Object.create(null), last: now };
     present.forEach(function(q){ label.texts[q.text] = 1; });
-    onCode(p.text, p.format, p.text);
+    lastTake = p.text; try{ onCode(p.text, p.format, p.text); } finally { lastTake = null; }
   };
   if (m === 'pair'){
     if (!pairA){ if (settled(PICK_SETTLE)) take(center(fresh)); return; } // 1つ目: 枠の中央に近いもの
@@ -490,6 +491,54 @@ function onFrame(results, gen, w, h){
   }
   // 読取のみ: 枠の中央に近いコードを1つ記録（同じラベルの他のコードは記録しない）
   if (settled(PICK_SETTLE)) take(center(fresh));
+}
+
+/* ---------- 読めたコードを枠で囲む・ねらいの印（2026-12-24） ----------
+   読み取り部品が返すコードの四隅（切り出した画像の中の位置）を、画面の位置に直して囲む。
+   読めていないコード（ぼやけ・はみ出し）は読み取り部品が何も返さないので、囲めない */
+var boxEls = Object.create(null), boxMarks = Object.create(null), boxTimer = 0, lastTake = null;
+var BOX_KEEP = 300; // 見えなくなってから枠を消すまで（1フレーム読めないだけでちらつかないように）
+function camGeom(el, sx, sy, k, scale, ox, oy){
+  var c = $('cam').getBoundingClientRect();
+  return { x0: el.left - c.left - ox, y0: el.top - c.top - oy, sx: sx, sy: sy, k: k, scale: scale };
+}
+function boxPoints(g, pos){
+  var q = [pos.topLeft, pos.topRight, pos.bottomRight, pos.bottomLeft].map(function(p){ return { x: g.x0 + (g.sx + p.x / g.k) * g.scale, y: g.y0 + (g.sy + p.y / g.k) * g.scale }; });
+  var cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+  return q.map(function(p){ var dx = p.x - cx, dy = p.y - cy, d = Math.sqrt(dx*dx + dy*dy) || 1, e = 8 / d; // 少し外側に広げて、コードに線がかからないように
+    return (p.x + dx*e).toFixed(1) + ',' + (p.y + dy*e).toFixed(1); }).join(' ');
+}
+var SVGNS = 'http://www.w3.org/2000/svg';
+function drawBoxes(rs, g){
+  var now = Date.now(), svg = $('boxes'); clearTimeout(boxTimer); boxTimer = 0;
+  if (g) (rs || []).forEach(function(r){
+    var p = r.position; if (!p || !p.topLeft || !p.bottomRight) return;
+    var b = boxEls[r.text];
+    if (!b){ var el = document.createElementNS(SVGNS, 'g'), bg = document.createElementNS(SVGNS, 'polygon'), fg = document.createElementNS(SVGNS, 'polygon');
+      bg.setAttribute('class', 'bg'); fg.setAttribute('class', 'fg'); el.appendChild(bg); el.appendChild(fg); svg.appendChild(el);
+      b = boxEls[r.text] = { el: el, bg: bg, fg: fg, kind: '', drawn: '' }; }
+    b.pts = boxPoints(g, p); b.last = now;
+  });
+  var any = false;
+  for (var t in boxEls){
+    var b = boxEls[t], m = boxMarks[t], marked = !!(m && m.until > now);
+    if (now - b.last > (marked ? 500 : BOX_KEEP)){ svg.removeChild(b.el); delete boxEls[t]; continue; }
+    var e = tracker.seen[t];
+    var kind = marked ? m.kind : (holding || (e && e.accepted)) ? 'done' : 'seen';
+    if (b.kind !== kind){ b.el.setAttribute('class', kind); b.kind = kind; }
+    if (b.drawn !== b.pts){ b.bg.setAttribute('points', b.pts); b.fg.setAttribute('points', b.pts); b.drawn = b.pts; }
+    any = true;
+  }
+  for (var t2 in boxMarks) if (boxMarks[t2].until <= now && !boxEls[t2]) delete boxMarks[t2];
+  $('cam').classList.toggle('seeing', any);
+  if (any) boxTimer = setTimeout(function(){ drawBoxes(null, null); }, 120); // 止めた・画面を開いた などで読まなくなっても枠が残らないように
+}
+// ねらいの印: 読むコードにバーコード（横長）があれば横の線、QRなど（四角）があれば真ん中の四角
+var F1D = ['EAN13','EAN8','UPCA','UPCE','Code128','Code39Std','Code39','Code93','ITF','Codabar','DataBar','DataBarExp'];
+function updateAim(){
+  var f = settings.formats.length ? settings.formats : C.FORMAT_NAMES, g = $('guide');
+  g.classList.toggle('a1d', f.some(function(x){ return F1D.indexOf(x) >= 0; }));
+  g.classList.toggle('a2d', f.some(function(x){ return F1D.indexOf(x) < 0; }));
 }
 
 /* ---------- デコーダ ---------- */
@@ -725,7 +774,7 @@ function tick(id){
   try{ ctx2d.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch); img = ctx2d.getImageData(0, 0, cw, ch); }
   catch(e){ setTimeout(function(){ scheduleTick(id); }, 200); return; } // 画面の切り替え中などは次で
   decoding = true; lastDecodeAt = now;
-  var gen = scanGen;
+  var gen = scanGen, geom = camGeom(el, sx, sy, k, scale, ox, oy);
   var inv = Date.now() < invertUntil || tracker.pending(Date.now()) || now - lastInvertAt >= 200;
   if (inv) lastInvertAt = now;
   decodeAll(img, inv, false, (++frameNo % 2) === 1).then(function(rs){
@@ -733,6 +782,7 @@ function tick(id){
     if (id !== loopId) return;
     if (rs.length) lastFoundAt = Date.now();
     onFrame(rs, gen, cw, ch);
+    drawBoxes(rs, geom);
     scheduleTick(id);
   }).catch(function(err){ decoding = false; console.error(err); setTimeout(function(){ scheduleTick(id); }, 300); });
 }
@@ -909,7 +959,7 @@ function readSettings(){
   if (!settings.formats.length) toast('コードが1つも選ばれていないので、すべて読みます');
   $('rowSplit').classList.toggle('hidden', r.extract!=='split'); $('rowRange').classList.toggle('hidden', r.extract!=='range');
   settings = C.sanitizeSettings(settings, DEFAULT_SETTINGS); tracker.gapMs = settings.gap*1000;
-  saveSettings(); updateTest(); renderRuleBadge(); updateMute();
+  saveSettings(); updateTest(); renderRuleBadge(); updateMute(); updateAim();
   if (settings.wake && stream && !paused) requestWake(); if (!settings.wake) releaseWake();
 }
 function updateTest(){
@@ -1247,5 +1297,6 @@ renderInstall();
 if ('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }
-window.__app = { onCode:onCode, onFrame:function(rs, w, h){ onFrame(rs, scanGen, w, h); }, setMode:setMode, swipeTo:swipeTo, slideSwitch:slideSwitch, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, sendUrl:SEND_URL, sendText:SEND_ALL, inApp:IN_APP, inLine:IN_LINE, tracker:tracker, get pairA(){ return pairA; } };
+updateAim();
+window.__app = { drawBoxes:drawBoxes, camGeom:camGeom, onCode:onCode, onFrame:function(rs, w, h){ onFrame(rs, scanGen, w, h); }, setMode:setMode, swipeTo:swipeTo, slideSwitch:slideSwitch, state:state, get settings(){ return settings; }, get history(){ return history; }, releaseHold:releaseHold, decodeAll:decodeAll, sendUrl:SEND_URL, sendText:SEND_ALL, inApp:IN_APP, inLine:IN_LINE, tracker:tracker, get pairA(){ return pairA; } };
 })();
